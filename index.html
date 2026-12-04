@@ -71,6 +71,54 @@
       100% { transform: scale(1); opacity: 1; }
     }
     .animate-draw { animation: drawPop 0.25s ease-out; }
+
+    /* Yatay (Landscape) Mobil Ekran Skorboard Optimizasyonu */
+    .sb-big-score {
+      font-size: clamp(3.75rem, min(22vw, 34vh), 170px);
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      #sb-top-bar {
+        padding-top: 0.25rem !important;
+        padding-bottom: 0.25rem !important;
+      }
+      #sb-set-history-bar {
+        min-height: 24px !important;
+        padding-top: 0.15rem !important;
+        padding-bottom: 0.15rem !important;
+      }
+      #sb-panels-grid {
+        padding: 0.375rem !important;
+        gap: 0.5rem !important;
+      }
+      .score-panel {
+        padding: 0.5rem 0.75rem !important;
+        border-radius: 1rem !important;
+      }
+      .sb-serve-slot {
+        height: 1.15rem !important;
+        margin-bottom: 0.1rem !important;
+      }
+      .sb-player-title {
+        font-size: 1rem !important;
+        line-height: 1.2 !important;
+      }
+      .sb-big-score {
+        font-size: clamp(3rem, 30vh, 110px) !important;
+      }
+      .sb-sub-btn {
+        width: 2.35rem !important;
+        height: 2.35rem !important;
+        font-size: 0.875rem !important;
+      }
+      .sb-set-box {
+        padding: 0.2rem 0.75rem !important;
+        flex-direction: row !important;
+        gap: 0.4rem !important;
+      }
+      .sb-set-val {
+        font-size: 1.15rem !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
@@ -292,9 +340,9 @@
   <!-- ========================================== -->
   <!-- 3. TAM EKRAN HAKEM SKORBOARDU              -->
   <!-- ========================================== -->
-  <div id="view-scoreboard" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col select-none">
+  <div id="view-scoreboard" class="hidden fixed inset-0 h-[100dvh] z-50 bg-slate-950 flex flex-col select-none overflow-hidden">
     <!-- Üst Kontrol Barı -->
-    <div class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+    <div id="sb-top-bar" class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <button onclick="confirmCloseScoreboard()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
           <i class="fa-solid fa-chevron-left"></i> Çıkış
@@ -315,6 +363,9 @@
         <button onclick="sbToggleInitialServer()" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs font-bold flex items-center gap-1" title="İlk Servisi Değiştir">
           <i class="fa-solid fa-table-tennis-paddle-ball"></i> <span class="hidden sm:inline">Servis</span>
         </button>
+        <button onclick="sbToggleFullscreen()" id="sb-fullscreen-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1" title="Tam Ekran">
+          <i class="fa-solid fa-expand"></i>
+        </button>
       </div>
     </div>
 
@@ -324,59 +375,59 @@
     </div>
 
     <!-- Set / Maç Tamamlandı Onay Şeridi -->
-    <div id="sb-action-banner" class="hidden shrink-0 px-3 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 transition-all"></div>
+    <div id="sb-action-banner" class="hidden shrink-0 px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 transition-all"></div>
 
     <!-- Ana Dokunmatik Skor Alanı (Sol Mavi / Sağ Kırmızı) -->
-    <div class="flex-1 grid grid-cols-2 gap-2 sm:gap-4 p-2 sm:p-4 min-h-0">
+    <div id="sb-panels-grid" class="flex-1 grid grid-cols-2 gap-2 sm:gap-4 p-2 sm:p-4 min-h-0 overflow-hidden">
       <!-- SOL PANEL -->
-      <div id="sb-left-panel" onclick="sbAddPoint('left')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-6 cursor-pointer overflow-hidden">
-        <div class="w-full text-center z-10">
-          <div class="h-6 flex items-center justify-center mb-1">
+      <div id="sb-left-panel" onclick="sbAddPoint('left')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0">
+        <div class="w-full text-center z-10 shrink-0">
+          <div class="sb-serve-slot h-6 flex items-center justify-center mb-1">
             <span id="sb-left-serve" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-black uppercase tracking-wider shadow">
               <i class="fa-solid fa-circle text-[7px]"></i> SERVİS
             </span>
           </div>
-          <h2 id="sb-left-name" class="text-lg sm:text-2xl md:text-3xl font-black text-white truncate px-1">Oyuncu 1</h2>
+          <h2 id="sb-left-name" class="sb-player-title text-lg sm:text-2xl md:text-3xl font-black text-white truncate px-1">Oyuncu 1</h2>
         </div>
 
-        <div class="flex-1 flex items-center justify-center z-10">
-          <span id="sb-left-score" class="text-[24vw] sm:text-[18vw] md:text-[170px] leading-none font-black text-white drop-shadow-lg tabular-nums">0</span>
+        <div class="flex-1 min-h-0 flex items-center justify-center z-10 overflow-hidden">
+          <span id="sb-left-score" class="sb-big-score leading-none font-black text-white drop-shadow-lg tabular-nums">0</span>
         </div>
 
-        <div class="w-full flex items-center justify-between gap-2 z-10">
-          <button onclick="event.stopPropagation(); sbSubPoint('left')" class="w-12 h-12 rounded-xl bg-black/30 hover:bg-black/50 text-white font-black text-lg flex items-center justify-center border border-white/15">
+        <div class="w-full flex items-center justify-between gap-2 z-10 shrink-0">
+          <button onclick="event.stopPropagation(); sbSubPoint('left')" class="sb-sub-btn w-12 h-12 rounded-xl bg-black/30 hover:bg-black/50 text-white font-black text-lg flex items-center justify-center border border-white/15">
             -1
           </button>
-          <div class="flex flex-col items-center bg-black/35 px-4 py-1.5 rounded-xl border border-white/15">
+          <div class="sb-set-box flex flex-col items-center bg-black/35 px-4 py-1.5 rounded-xl border border-white/15">
             <span class="text-[10px] uppercase tracking-wider text-blue-200 font-bold">SET</span>
-            <span id="sb-left-sets" class="text-2xl sm:text-3xl font-black text-white leading-none">0</span>
+            <span id="sb-left-sets" class="sb-set-val text-2xl sm:text-3xl font-black text-white leading-none">0</span>
           </div>
-          <div class="w-12 text-right text-xs font-bold text-blue-200/75 hidden sm:block">+1 Dokun</div>
+          <div class="w-12 text-right text-xs font-bold text-blue-200/75 hidden md:block">+1 Dokun</div>
         </div>
       </div>
 
       <!-- SAĞ PANEL -->
-      <div id="sb-right-panel" onclick="sbAddPoint('right')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-6 cursor-pointer overflow-hidden">
-        <div class="w-full text-center z-10">
-          <div class="h-6 flex items-center justify-center mb-1">
+      <div id="sb-right-panel" onclick="sbAddPoint('right')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0">
+        <div class="w-full text-center z-10 shrink-0">
+          <div class="sb-serve-slot h-6 flex items-center justify-center mb-1">
             <span id="sb-right-serve" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-black uppercase tracking-wider shadow">
               <i class="fa-solid fa-circle text-[7px]"></i> SERVİS
             </span>
           </div>
-          <h2 id="sb-right-name" class="text-lg sm:text-2xl md:text-3xl font-black text-white truncate px-1">Oyuncu 2</h2>
+          <h2 id="sb-right-name" class="sb-player-title text-lg sm:text-2xl md:text-3xl font-black text-white truncate px-1">Oyuncu 2</h2>
         </div>
 
-        <div class="flex-1 flex items-center justify-center z-10">
-          <span id="sb-right-score" class="text-[24vw] sm:text-[18vw] md:text-[170px] leading-none font-black text-white drop-shadow-lg tabular-nums">0</span>
+        <div class="flex-1 min-h-0 flex items-center justify-center z-10 overflow-hidden">
+          <span id="sb-right-score" class="sb-big-score leading-none font-black text-white drop-shadow-lg tabular-nums">0</span>
         </div>
 
-        <div class="w-full flex items-center justify-between gap-2 z-10">
-          <div class="w-12 text-left text-xs font-bold text-red-200/75 hidden sm:block">+1 Dokun</div>
-          <div class="flex flex-col items-center bg-black/35 px-4 py-1.5 rounded-xl border border-white/15">
+        <div class="w-full flex items-center justify-between gap-2 z-10 shrink-0">
+          <div class="w-12 text-left text-xs font-bold text-red-200/75 hidden md:block">+1 Dokun</div>
+          <div class="sb-set-box flex flex-col items-center bg-black/35 px-4 py-1.5 rounded-xl border border-white/15">
             <span class="text-[10px] uppercase tracking-wider text-red-200 font-bold">SET</span>
-            <span id="sb-right-sets" class="text-2xl sm:text-3xl font-black text-white leading-none">0</span>
+            <span id="sb-right-sets" class="sb-set-val text-2xl sm:text-3xl font-black text-white leading-none">0</span>
           </div>
-          <button onclick="event.stopPropagation(); sbSubPoint('right')" class="w-12 h-12 rounded-xl bg-black/30 hover:bg-black/50 text-white font-black text-lg flex items-center justify-center border border-white/15">
+          <button onclick="event.stopPropagation(); sbSubPoint('right')" class="sb-sub-btn w-12 h-12 rounded-xl bg-black/30 hover:bg-black/50 text-white font-black text-lg flex items-center justify-center border border-white/15">
             -1
           </button>
         </div>
@@ -3917,6 +3968,24 @@
       document.getElementById('view-scoreboard').classList.remove('hidden');
       renderScoreboard();
     }
+
+    window.sbToggleFullscreen = async function() {
+      const el = document.documentElement;
+      const btn = document.getElementById('sb-fullscreen-btn');
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+          if (btn) btn.innerHTML = '<i class="fa-solid fa-compress"></i>';
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+          if (btn) btn.innerHTML = '<i class="fa-solid fa-expand"></i>';
+        }
+      } catch (e) {
+        showToast('Tam ekran modu bu tarayıcıda desteklenmiyor.', 'info');
+      }
+    };
 
     function getCurrentServer() {
       if (!sbState) return 'p1';
