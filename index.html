@@ -11,8 +11,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
   <link id="dynamic-manifest" rel="manifest" />
-  <link id="app-icon-svg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' width='128' height='128'%3E%3Cdefs%3E%3ClinearGradient id='bgGrad' x1='0' y1='0' x2='128' y2='128' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%231d4ed8'/%3E%3Cstop offset='48%25' stop-color='%231e3a8a'/%3E%3Cstop offset='52%25' stop-color='%23991b1b'/%3E%3Cstop offset='100%25' stop-color='%23b91c1c'/%3E%3C/linearGradient%3E%3ClinearGradient id='g1' x1='24' y1='22' x2='86' y2='84' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23f97316'/%3E%3Cstop offset='55%25' stop-color='%23ef4444'/%3E%3Cstop offset='100%25' stop-color='%23be123c'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' x1='0' y1='0' x2='18' y2='24' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23f59e0b'/%3E%3Cstop offset='100%25' stop-color='%2378350f'/%3E%3C/linearGradient%3E%3ClinearGradient id='g3' x1='74' y1='36' x2='118' y2='36' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='100%25' stop-color='%2334d399' stop-opacity='0.95'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0' y='0' width='128' height='128' fill='url(%23bgGrad)'/%3E%3Cpath d='M74 26 C87 23, 98 24, 108 28' stroke='url(%23g3)' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M78 36 C91 34, 101 35, 110 38' stroke='url(%23g3)' stroke-width='2.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M74 46 C85 45, 95 46, 103 49' stroke='url(%23g3)' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3Cg transform='translate(54 62) rotate(-38)'%3E%3Cpath d='M-5.5 18 L5.5 18 L7 38 C7 40.5 5 42 2.2 42 L-2.2 42 C-5 42 -7 40.5 -7 38 Z' fill='url(%23g2)'/%3E%3Crect x='-2.2' y='21' width='4.4' height='17' rx='2' fill='%23fef3c7' fill-opacity='0.28'/%3E%3Cellipse cx='0' cy='-2' rx='23' ry='25' fill='%23fde68a'/%3E%3Cellipse cx='0' cy='-2' rx='21' ry='23' fill='url(%23g1)'/%3E%3Cpath d='M-12 -14 A15 17 0 0 1 7.5 -18' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-opacity='0.35' fill='none'/%3E%3Crect x='-9.5' y='15.5' width='19' height='4.2' rx='1.5' fill='%230f172a'/%3E%3C/g%3E%3Ccircle cx='108' cy='35' r='10.5' fill='%23ffffff'/%3E%3Ccircle cx='105' cy='32' r='2.6' fill='%23cbd5e1' fill-opacity='0.55'/%3E%3C/svg%3E" />
-  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="512x512" />
+  <!-- KENDİ LOGONUZU BURADAKİ href="" İÇİNE DE YAZABİLİRSİNİZ (Örn: href="logo.png") -->
+  <link id="app-icon-svg" rel="icon" type="image/png" href="logo.png" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="512x512" href="logo.png" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter -->
@@ -150,9 +151,10 @@
   <!-- ========================================== -->
   <div id="view-home" class="flex-1 flex flex-col max-w-5xl w-full mx-auto px-4 py-6 sm:py-10">
     <header class="text-center mb-8 sm:mb-10">
-      <!-- Minimalist Modern Masa Tenisi İkonu -->
+      <!-- Ana Sayfa Üst Logosu (Kendi görseliniz varsa otomatik gösterir, yoksa varsayılan ikonu gösterir) -->
       <div class="inline-flex items-center justify-center mb-3">
-        <svg viewBox="0 0 110 88" class="w-28 h-22 drop-shadow-[0_10px_24px_rgba(239,68,68,0.28)]" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MasTe Turnuva Logosu">
+        <img id="home-custom-logo" src="logo.png" alt="MasTe Turnuva Logosu" class="hidden w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover shadow-2xl border border-slate-700/70" />
+        <svg id="home-default-svg" viewBox="0 0 110 88" class="w-28 h-22 drop-shadow-[0_10px_24px_rgba(239,68,68,0.28)]" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MasTe Turnuva Logosu">
           <defs>
             <linearGradient id="blade-grad" x1="18" y1="12" x2="72" y2="66" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stop-color="#f97316" />
@@ -197,8 +199,8 @@
       <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white">
         MasTe <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">Turnuva</span>
       </h1>
-      <p class="text-slate-400 mt-2 text-sm sm:text-base max-w-xl mx-auto">
-        Çoklu hakem destekli canlı masa tenisi skor tabelası, çok turlu üçgensiz grup kuraları, otomatik puan durumu ve eleme ağacı.
+      <p class="text-slate-400 mt-2 text-xs sm:text-sm max-w-xl mx-auto">
+        Çoklu hakem destekli canlı masa tenisi turnuvaları, çok turlu üçgensiz grup kuraları, otomatik puan durumu ve eleme ağacı. Skor tabelası.
       </p>
       <div id="connection-status" class="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-400">
         <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
@@ -210,51 +212,51 @@
     </header>
 
     <!-- 3 Ana Giriş Aksiyonu -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
       <!-- a) Yeni Turnuva Oluştur -->
-      <button onclick="openCreateTournamentModal()" class="group text-left bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-blue-500/60 rounded-2xl p-6 transition-all shadow-lg flex flex-col justify-between">
+      <button onclick="openCreateTournamentModal()" class="group text-left bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-blue-500/60 rounded-2xl p-4 sm:p-5 transition-all shadow-lg flex flex-col justify-between">
         <div>
-          <div class="w-12 h-12 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition-transform">
+          <div class="w-10 h-10 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center text-lg mb-3 group-hover:scale-110 transition-transform">
             <i class="fa-solid fa-trophy"></i>
           </div>
-          <h2 class="text-lg font-extrabold text-white mb-1">Yeni Turnuva Oluştur</h2>
-          <p class="text-slate-400 text-sm">Çok turlu gruplar, elemeler, kura çekimi ve çoklu hakem yönetimi için yeni turnuva başlatın.</p>
+          <h2 class="text-base font-extrabold text-white mb-1">Yeni Turnuva Oluştur</h2>
+          <p class="text-slate-400 text-xs leading-relaxed">Çok turlu gruplar, elemeler, kura çekimi ve çoklu hakem yönetimi için yeni turnuva başlatın.</p>
         </div>
-        <div class="mt-4 text-blue-400 text-sm font-bold flex items-center gap-1.5">
-          Yönetici Kurulumu <i class="fa-solid fa-arrow-right text-xs group-hover:translate-x-1 transition-transform"></i>
+        <div class="mt-3 text-blue-400 text-xs font-bold flex items-center gap-1.5">
+          Yönetici Kurulumu <i class="fa-solid fa-arrow-right text-[11px] group-hover:translate-x-1 transition-transform"></i>
         </div>
       </button>
 
       <!-- b) Turnuvaya Katıl -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-lg flex flex-col justify-between">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col justify-between">
         <div>
-          <div class="w-12 h-12 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center text-xl mb-4">
+          <div class="w-10 h-10 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center text-lg mb-3">
             <i class="fa-solid fa-tower-broadcast"></i>
           </div>
-          <h2 class="text-lg font-extrabold text-white mb-1">Turnuvaya Katıl</h2>
-          <p class="text-slate-400 text-sm mb-3">6 haneli turnuva kodu ile canlı skorları izleyin veya PIN girip hakemlik yapın.</p>
+          <h2 class="text-base font-extrabold text-white mb-1">Turnuvaya Katıl</h2>
+          <p class="text-slate-400 text-xs leading-relaxed mb-2.5">6 haneli turnuva kodu ile canlı skorları izleyin veya PIN girip hakemlik yapın.</p>
         </div>
         <div class="flex gap-2">
           <input id="join-code-input" type="text" placeholder="Örn: MT4821" maxlength="8"
             onkeydown="if(event.key==='Enter') joinTournamentByCode()"
-            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3 py-2.5 text-sm font-bold uppercase tracking-wider text-white outline-none" />
-          <button onclick="joinTournamentByCode()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2.5 rounded-xl text-sm transition-colors shrink-0">
+            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-2.5 py-2 text-xs font-bold uppercase tracking-wider text-white outline-none" />
+          <button onclick="joinTournamentByCode()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition-colors shrink-0">
             Katıl
           </button>
         </div>
       </div>
 
       <!-- c) Hızlı Maç (Skor Tabelası) -->
-      <button onclick="openQuickMatchSetup()" class="group text-left bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-red-500/60 rounded-2xl p-6 transition-all shadow-lg flex flex-col justify-between">
+      <button onclick="openQuickMatchSetup()" class="group text-left bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-red-500/60 rounded-2xl p-4 sm:p-5 transition-all shadow-lg flex flex-col justify-between">
         <div>
-          <div class="w-12 h-12 rounded-xl bg-red-600/20 text-red-400 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition-transform">
+          <div class="w-10 h-10 rounded-xl bg-red-600/20 text-red-400 flex items-center justify-center text-lg mb-3 group-hover:scale-110 transition-transform">
             <i class="fa-solid fa-bolt"></i>
           </div>
-          <h2 class="text-lg font-extrabold text-white mb-1">Hızlı Maç (Skor Tabelası)</h2>
-          <p class="text-slate-400 text-sm">Turnuva kurmadan tek seferlik maçlar için anında dokunmatik skor tabelasını açın.</p>
+          <h2 class="text-base font-extrabold text-white mb-1">Hızlı Maç (Skor Tabelası)</h2>
+          <p class="text-slate-400 text-xs leading-relaxed">Turnuva kurmadan tek seferlik maçlar için anında dokunmatik skor tabelasını açın.</p>
         </div>
-        <div class="mt-4 text-red-400 text-sm font-bold flex items-center gap-1.5">
-          Skor Tabelasını Aç <i class="fa-solid fa-arrow-right text-xs group-hover:translate-x-1 transition-transform"></i>
+        <div class="mt-3 text-red-400 text-xs font-bold flex items-center gap-1.5">
+          Skor Tabelasını Aç <i class="fa-solid fa-arrow-right text-[11px] group-hover:translate-x-1 transition-transform"></i>
         </div>
       </button>
     </div>
@@ -495,6 +497,13 @@
     const DEVICE_SESSION_ID = 'ref_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
     const LOCK_TIMEOUT_MS = 25000;
 
+    // =========================================================================
+    // KENDİ UYGULAMA LOGONUZU BURADAN AYARLAYABİLİRSİNİZ:
+    // 1) Klasöre "logo.png" adında kare (512x512) bir görsel koyabilirsiniz VEYA
+    // 2) İnternete yüklediğiniz görselin linkini yazabilirsiniz (Örn: "https://.../logo.png")
+    // =========================================================================
+    const CUSTOM_APP_LOGO_URL = 'logo.png';
+
     function buildFullBleedLogoDataUrl(size = 512) {
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -612,53 +621,68 @@
     }
 
     function setupPwaManifestAndServiceWorker() {
-      try {
-        const png192 = buildFullBleedLogoDataUrl(192);
-        const png512 = buildFullBleedLogoDataUrl(512);
-        if (png512) {
-          const appleLink = document.getElementById('apple-touch-icon-link');
-          if (appleLink) appleLink.href = png512;
-        }
-        if (png192 || png512) {
+      const applyManifestWithIcons = (icon192, icon512) => {
+        try {
+          if (icon512) {
+            const appleLink = document.getElementById('apple-touch-icon-link');
+            if (appleLink) appleLink.href = icon512;
+            const favLink = document.getElementById('app-icon-svg');
+            if (favLink) favLink.href = icon512;
+          }
           const icons = [];
-          if (png192) icons.push({ src: png192, sizes: '192x192', type: 'image/png', purpose: 'any' });
-          if (png512) icons.push({ src: png512, sizes: '512x512', type: 'image/png', purpose: 'any' });
+          if (icon192) icons.push({ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' });
+          if (icon512) icons.push({ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' });
           const manifestObj = {
             name: 'MasTe Turnuva & Skor Tabelası',
             short_name: 'MasTe Turnuva & Skor Tabelası',
             start_url: window.location.href.split('#')[0],
             display: 'standalone',
-            background_color: '#1e3a8a',
+            background_color: '#020617',
             theme_color: '#0f172a',
             icons
           };
           const mBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
           const mLink = document.getElementById('dynamic-manifest');
           if (mLink) mLink.href = URL.createObjectURL(mBlob);
-        }
-      } catch (e) {}
+        } catch (e) {}
+      };
+
+      // Özel görsel (CUSTOM_APP_LOGO_URL) varsa yüklemeyi dene, yoksa yedek çizimi kullan
+      if (CUSTOM_APP_LOGO_URL) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const homeImg = document.getElementById('home-custom-logo');
+          const homeSvg = document.getElementById('home-default-svg');
+          if (homeImg && homeSvg) {
+            homeImg.src = CUSTOM_APP_LOGO_URL;
+            homeImg.classList.remove('hidden');
+            homeSvg.classList.add('hidden');
+          }
+          try {
+            const toPng = (sz) => {
+              const c = document.createElement('canvas');
+              c.width = sz; c.height = sz;
+              const cx = c.getContext('2d');
+              cx.drawImage(img, 0, 0, sz, sz);
+              return c.toDataURL('image/png');
+            };
+            applyManifestWithIcons(toPng(192), toPng(512));
+          } catch (err) {
+            const absUrl = new URL(CUSTOM_APP_LOGO_URL, window.location.href).href;
+            applyManifestWithIcons(absUrl, absUrl);
+          }
+        };
+        img.onerror = () => {
+          applyManifestWithIcons(buildFullBleedLogoDataUrl(192), buildFullBleedLogoDataUrl(512));
+        };
+        img.src = CUSTOM_APP_LOGO_URL;
+      } else {
+        applyManifestWithIcons(buildFullBleedLogoDataUrl(192), buildFullBleedLogoDataUrl(512));
+      }
 
       if ('serviceWorker' in navigator) {
-        const swCode = `
-          self.addEventListener('install', (e) => self.skipWaiting());
-          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
-          self.addEventListener('notificationclick', (event) => {
-            event.notification.close();
-            event.waitUntil(
-              self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-                for (const client of clientList) {
-                  if ('focus' in client) return client.focus();
-                }
-                if (self.clients.openWindow) return self.clients.openWindow('/');
-              })
-            );
-          });
-        `;
-        try {
-          const swBlob = new Blob([swCode], { type: 'application/javascript' });
-          const swUrl = URL.createObjectURL(swBlob);
-          navigator.serviceWorker.register(swUrl).catch(() => {});
-        } catch (e) {}
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
       }
     }
 
@@ -718,6 +742,7 @@
 
     const SAVED_TOURNAMENTS_KEY = 'maste_saved_tournaments_v1';
     const HIDDEN_TOURNAMENTS_KEY = 'maste_hidden_tournaments_v1';
+    const DISMISSED_TOURNAMENTS_KEY = 'maste_dismissed_tournaments_v1';
     function getSavedTournamentIds() {
       try {
         const raw = localStorage.getItem(SAVED_TOURNAMENTS_KEY);
@@ -742,6 +767,18 @@
         localStorage.setItem(HIDDEN_TOURNAMENTS_KEY, JSON.stringify(Array.from(new Set(ids))));
       } catch (e) {}
     }
+    function getDismissedTournamentIds() {
+      try {
+        const raw = localStorage.getItem(DISMISSED_TOURNAMENTS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) { return []; }
+    }
+    function saveDismissedTournamentIds(ids) {
+      try {
+        localStorage.setItem(DISMISSED_TOURNAMENTS_KEY, JSON.stringify(Array.from(new Set(ids))));
+      } catch (e) {}
+    }
     function addSavedTournamentId(id) {
       if (!id) return;
       const list = getSavedTournamentIds();
@@ -750,6 +787,7 @@
         saveSavedTournamentIds(list);
       }
       saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== id));
+      saveDismissedTournamentIds(getDismissedTournamentIds().filter(x => x !== id));
     }
     function removeSavedTournamentId(id) {
       if (!id) return;
@@ -758,6 +796,16 @@
       if (!hidden.includes(id)) {
         hidden.unshift(id);
         saveHiddenTournamentIds(hidden);
+      }
+    }
+    function permanentlyDismissLocalTournament(id) {
+      if (!id) return;
+      saveSavedTournamentIds(getSavedTournamentIds().filter(x => x !== id));
+      saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== id));
+      const dismissed = getDismissedTournamentIds();
+      if (!dismissed.includes(id)) {
+        dismissed.unshift(id);
+        saveDismissedTournamentIds(dismissed);
       }
     }
     window.hideTournamentLocally = function(id, event) {
@@ -779,7 +827,8 @@
     };
     window.openHiddenTournamentsModal = function() {
       const hiddenSet = new Set(getHiddenTournamentIds());
-      const hiddenTournaments = allTournaments.filter(t => hiddenSet.has(t.id));
+      const dismissedSet = new Set(getDismissedTournamentIds());
+      const hiddenTournaments = allTournaments.filter(t => hiddenSet.has(t.id) && !dismissedSet.has(t.id));
       if (hiddenTournaments.length === 0) {
         showToast('Geri getirilecek kaldırılmış turnuva bulunmuyor.', 'info');
         return;
@@ -789,8 +838,8 @@
           <p class="text-xs text-slate-400">Ana sayfa listenizden kaldırdığınız turnuvalardan istediklerinizi seçerek tekrar <b>Turnuvalar</b> listesine ekleyebilirsiniz:</p>
           <div class="max-h-72 overflow-y-auto space-y-2 pr-1">
             ${hiddenTournaments.map(t => `
-              <div class="flex items-center justify-between gap-3 bg-slate-950/80 border border-slate-800 rounded-xl p-3">
-                <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                <div class="min-w-0 flex-1">
                   <div class="text-sm font-bold text-white truncate">${escapeHtml(t.name)}</div>
                   <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
                     <span class="font-mono text-emerald-400 font-bold">${t.id}</span>
@@ -799,9 +848,14 @@
                     ${t.status === 'completed' ? '<span>•</span><span class="text-emerald-300">Tamamlandı</span>' : ''}
                   </div>
                 </div>
-                <button onclick="restoreSingleHiddenTournament('${t.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 flex items-center gap-1 transition-colors">
-                  <i class="fa-solid fa-rotate-left"></i> Geri Getir
-                </button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="restoreSingleHiddenTournament('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 transition-colors">
+                    <i class="fa-solid fa-rotate-left"></i> Geri Getir
+                  </button>
+                  <button onclick="confirmPermanentLocalDelete('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 border border-red-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors" title="Listeden kalıcı olarak sil">
+                    <i class="fa-solid fa-trash-can"></i> Kalıcı Sil
+                  </button>
+                </div>
               </div>
             `).join('')}
           </div>
@@ -815,10 +869,36 @@
       `;
       openModal('Kaldırılan Turnuvalar', body, actions);
     };
+    window.confirmPermanentLocalDelete = function(id) {
+      const t = allTournaments.find(x => x.id === id);
+      openModal(
+        'Kalıcı Olarak Sil',
+        `<p class="text-xs text-slate-300"><b>${escapeHtml(t ? t.name : id)}</b> turnuvası sizin cihazınızdan kalıcı olarak silinecek. İsterseniz daha sonra turnuva kodu veya linki ile tekrar katılabilirsiniz.</p>`,
+        `
+          <button onclick="openHiddenTournamentsModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Vazgeç</button>
+          <button onclick="executePermanentLocalDelete('${id}')" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold">Evet, Kalıcı Sil</button>
+        `
+      );
+    };
+    window.executePermanentLocalDelete = function(id) {
+      permanentlyDismissLocalTournament(id);
+      renderActiveTournamentsList();
+      const hiddenSet = new Set(getHiddenTournamentIds());
+      const dismissedSet = new Set(getDismissedTournamentIds());
+      const remaining = allTournaments.filter(t => hiddenSet.has(t.id) && !dismissedSet.has(t.id));
+      if (remaining.length === 0) {
+        closeModal();
+      } else {
+        openHiddenTournamentsModal();
+      }
+      showToast('Turnuva cihazınızdan kalıcı olarak silindi.', 'info');
+    };
     window.restoreSingleHiddenTournament = function(id) {
       addSavedTournamentId(id);
       renderActiveTournamentsList();
-      const remaining = allTournaments.filter(t => new Set(getHiddenTournamentIds()).has(t.id));
+      const hiddenSet = new Set(getHiddenTournamentIds());
+      const dismissedSet = new Set(getDismissedTournamentIds());
+      const remaining = allTournaments.filter(t => hiddenSet.has(t.id) && !dismissedSet.has(t.id));
       if (remaining.length === 0) {
         closeModal();
       } else {
@@ -852,112 +932,6 @@
         el.style.transform = 'translateY(-8px)';
         setTimeout(() => el.remove(), 300);
       }, 3200);
-    }
-
-    function requestBrowserNotificationPermission() {
-      if (typeof window === 'undefined' || !('Notification' in window)) return;
-      if (Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
-      }
-    }
-
-    async function showSystemOrSwNotification(title, body, tag) {
-      if (typeof window === 'undefined' || !('Notification' in window)) return;
-      if (Notification.permission !== 'granted') return;
-
-      try {
-        if ('serviceWorker' in navigator) {
-          const reg = await navigator.serviceWorker.ready;
-          if (reg && typeof reg.showNotification === 'function') {
-            await reg.showNotification(title, {
-              body,
-              tag,
-              renotify: true,
-              icon: buildFullBleedLogoDataUrl(192) || undefined
-            });
-            return;
-          }
-        }
-      } catch (e) {}
-
-      try {
-        const n = new Notification(title, {
-          body,
-          tag,
-          renotify: true
-        });
-        n.onclick = () => window.focus();
-      } catch (e) {}
-    }
-
-    function triggerDeviceNotificationForRequest(tId, m) {
-      if (!m || !m.refRequest || !m.refRequest.sessionId) return;
-      const key = `${tId}_${m.id}_${m.refRequest.sessionId}_${m.refRequest.requestedAt || ''}`;
-      if (notifiedRequestKeys.has(key)) return;
-      notifiedRequestKeys.add(key);
-
-      const tObj = allTournaments.find(x => x.id === tId) || currentTournament;
-      const tName = tObj ? tObj.name : tId;
-      const p1 = m.p1Id ? resolvePlayerName(tObj, m.p1Id, m.p1Name) : 'Bekleniyor...';
-      const p2 = m.p2Id ? resolvePlayerName(tObj, m.p2Id, m.p2Name) : 'Bekleniyor...';
-      const title = `Hakem Onay İsteği • ${tName}`;
-      const body = `${m.refRequest.refereeName} hakemi "${p1} vs ${p2}" maçını yönetmek istiyor.`;
-
-      showSystemOrSwNotification(title, body, key);
-    }
-
-    function renderAdminTopRequestBanner() {
-      const banner = document.getElementById('admin-top-request-banner');
-      if (!banner) return;
-
-      const items = [];
-      const activePool = currentTournament ? { [currentTournament.id]: Object.values(tournamentMatches) } : allMatchesWatcher;
-      Object.entries(activePool).forEach(([tId, list]) => {
-        const tObj = allTournaments.find(x => x.id === tId) || currentTournament;
-        const roleForT = (currentTournament && currentTournament.id === tId) ? currentRole : getSavedRoleForTournament(tId);
-        if (roleForT !== 'admin') return;
-
-        (list || []).forEach(m => {
-          if (m && m.refRequest && m.refRequest.sessionId) {
-            triggerDeviceNotificationForRequest(tId, m);
-            items.push({ tId, tObj, m });
-          }
-        });
-      });
-
-      if (items.length === 0) {
-        banner.classList.add('hidden');
-        banner.innerHTML = '';
-        return;
-      }
-
-      banner.classList.remove('hidden');
-      banner.innerHTML = items.map(({ tId, tObj, m }) => {
-        const p1 = m.p1Id ? resolvePlayerName(tObj, m.p1Id, m.p1Name) : 'Bekleniyor...';
-        const p2 = m.p2Id ? resolvePlayerName(tObj, m.p2Id, m.p2Name) : 'Bekleniyor...';
-        const reqLabel = m.refRequest.type === 'takeover' ? 'Devralma İsteği' : 'Maç Yönetme İsteği';
-        return `
-          <div class="bg-slate-900/95 backdrop-blur-md border-2 border-amber-400/80 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2.5">
-            <div class="min-w-0 flex-1">
-              <div class="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <i class="fa-solid fa-bell animate-bounce"></i>
-                <span>${escapeHtml(reqLabel)}${tObj ? ` • ${escapeHtml(tObj.name)}` : ''}</span>
-              </div>
-              <div class="text-xs font-extrabold text-white truncate mt-0.5">
-                <span class="text-emerald-300">${escapeHtml(m.refRequest.refereeName)}</span> • ${escapeHtml(p1)} vs ${escapeHtml(p2)}
-              </div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="approveRefereeRequest('${m.id}', '${tId}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow transition-colors">
-                Onayla
-              </button>
-              <button onclick="rejectRefereeRequest('${m.id}', '${tId}')" class="px-2.5 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 text-red-300 border border-red-500/40 text-xs font-bold transition-colors">
-                Reddet
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
     }
 
     let colHintTimer = null;
@@ -1060,15 +1034,20 @@
     function getGroupRounds(t) {
       if (!t) return [];
       if (Array.isArray(t.groupRounds) && t.groupRounds.length > 0) {
-        return t.groupRounds;
+        return t.groupRounds.map(r => {
+          const gCount = Array.isArray(r.groups) ? r.groups.length : 0;
+          const autoName = `${r.roundNumber}. Tur ${gCount === 1 ? 'Grubu' : 'Grupları'}`;
+          return { ...r, name: autoName };
+        });
       }
       if (Array.isArray(t.groups) && t.groups.length > 0) {
+        const gCount = t.groups.length;
         return [{
           roundNumber: 1,
-          name: '1. Tur Grupları',
+          name: `1. Tur ${gCount === 1 ? 'Grubu' : 'Grupları'}`,
           groups: t.groups,
           settings: {
-            groupCount: t.settings?.groupCount || t.groups.length,
+            groupCount: t.settings?.groupCount || gCount,
             advancePerGroup: t.settings?.advancePerGroup || 2,
             matchesPerPlayer: t.settings?.matchesPerPlayer || 2,
             isFullLeague: !!t.settings?.isFullLeague
@@ -1112,6 +1091,250 @@
       return { byGroup, flat };
     }
 
+    // ==========================================
+    // YÖNETİCİ BİLDİRİM VE ONAY SİSTEMİ
+    // ==========================================
+    function requestAdminBrowserNotificationPermission() {
+      if (typeof Notification === 'undefined') return;
+      if (Notification.permission === 'default') {
+        Notification.requestPermission().then(() => {
+          renderAdminTopRequestBanner();
+        }).catch(() => {});
+      }
+    }
+
+    window.enableSystemNotificationsManual = async function() {
+      if (typeof Notification === 'undefined') {
+        showToast('Bu cihaz/tarayıcı sistem bildirimlerini desteklemiyor.', 'warning');
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          showToast('Telefon uygulama bildirimleri aktif edildi!', 'success');
+          sendRawSystemNotification(
+            'MasTe Turnuva — Bildirimler Aktif',
+            'Hakemlerden gelen maç yönetimi istekleri artık telefonunuza bildirim olarak düşecek.',
+            'maste-test-notif'
+          );
+        } else if (perm === 'denied') {
+          showToast('Bildirim izni engellendi. Tarayıcı/Uygulama ayarlarından bildirimlere izin verin.', 'error');
+        }
+        renderAdminTopRequestBanner();
+      } catch (e) {
+        showToast('Bildirim izni alınırken hata oluştu.', 'error');
+      }
+    };
+
+    async function sendRawSystemNotification(title, bodyText, tagKey) {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const iconUrl = document.getElementById('apple-touch-icon-link')?.href || './logo.png';
+      const options = {
+        body: bodyText,
+        icon: iconUrl,
+        badge: iconUrl,
+        tag: tagKey,
+        renotify: true,
+        requireInteraction: true,
+        vibrate: [250, 120, 250]
+      };
+
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, options);
+            return;
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const n = new Notification(title, options);
+        n.onclick = () => {
+          window.focus();
+          n.close();
+        };
+      } catch (e) {}
+    }
+
+    function sendBrowserNotificationForRequest(tName, m, req) {
+      const key = `${m.tournamentId}_${m.id}_${req.requestedAt || req.sessionId}`;
+      if (notifiedRequestKeys.has(key)) return;
+      notifiedRequestKeys.add(key);
+
+      const p1 = m.p1Name || 'Oyuncu 1';
+      const p2 = m.p2Name || 'Oyuncu 2';
+      const title = `MasTe Turnuva — Hakem Onayı (${tName})`;
+      const bodyText = `${req.refereeName} hakemi "${p1} vs ${p2}" maçını yönetmek için onay istiyor.`;
+      sendRawSystemNotification(title, bodyText, key);
+    }
+
+    function hasAnyAdminRoleOnDevice() {
+      const savedRoles = getSavedRolesMap();
+      if (Object.values(savedRoles).includes('admin')) return true;
+      return currentRole === 'admin';
+    }
+
+    function getAdminPendingRequests() {
+      const savedRoles = getSavedRolesMap();
+      const adminTournamentIds = new Set(
+        Object.keys(savedRoles).filter(tid => savedRoles[tid] === 'admin')
+      );
+      if (currentTournament && currentRole === 'admin') {
+        adminTournamentIds.add(currentTournament.id);
+      }
+
+      const list = [];
+      Object.values(allMatchesWatcher).forEach(m => {
+        if (!m || m.status === 'completed' || m.status === 'cancelled') return;
+        const req = m.refRequest && m.refRequest.sessionId ? m.refRequest : null;
+        if (!req) return;
+        if (!adminTournamentIds.has(m.tournamentId)) return;
+        const tObj = allTournaments.find(t => t.id === m.tournamentId) || (currentTournament?.id === m.tournamentId ? currentTournament : null);
+        const tName = tObj ? tObj.name : m.tournamentId;
+        list.push({ match: m, req, tName });
+      });
+      return list;
+    }
+
+    function renderAdminTopRequestBanner() {
+      const bannerEl = document.getElementById('admin-top-request-banner');
+      if (!bannerEl) return;
+
+      const requests = getAdminPendingRequests();
+      const needsNotifPerm = hasAnyAdminRoleOnDevice() && typeof Notification !== 'undefined' && Notification.permission === 'default';
+
+      if (requests.length === 0 && !needsNotifPerm) {
+        bannerEl.classList.add('hidden');
+        bannerEl.innerHTML = '';
+        return;
+      }
+
+      requests.forEach(item => sendBrowserNotificationForRequest(item.tName, item.match, item.req));
+
+      bannerEl.classList.remove('hidden');
+      const permCardHtml = needsNotifPerm ? `
+        <div class="bg-slate-900/95 backdrop-blur-md border border-blue-500/60 rounded-2xl px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-2">
+          <div class="text-[11px] text-slate-200 flex items-center gap-2">
+            <i class="fa-solid fa-mobile-screen-button text-blue-400"></i>
+            <span>Hakem isteklerinin telefon bildirimi olarak gelmesi için izin verin.</span>
+          </div>
+          <button onclick="enableSystemNotificationsManual()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold shrink-0">
+            Bildirimleri Aç
+          </button>
+        </div>
+      ` : '';
+
+      const requestsHtml = requests.map(({ match: m, req, tName }) => {
+        const p1 = m.p1Name || 'Oyuncu 1';
+        const p2 = m.p2Name || 'Oyuncu 2';
+        return `
+          <div class="bg-slate-900/95 backdrop-blur-md border-2 border-amber-400/80 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2.5">
+            <div class="min-w-0 flex-1">
+              <div class="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-bell animate-bounce"></i> Hakem Onayı • ${escapeHtml(tName)}
+              </div>
+              <div class="text-xs font-extrabold text-white truncate mt-0.5">${escapeHtml(req.refereeName)}</div>
+              <div class="text-[11px] text-slate-300 truncate">${escapeHtml(p1)} vs ${escapeHtml(p2)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="approveRefereeRequest('${m.tournamentId}', '${m.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-colors">
+                Onayla
+              </button>
+              <button onclick="rejectRefereeRequest('${m.tournamentId}', '${m.id}')" class="px-2.5 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 text-red-300 border border-red-500/40 text-xs font-bold transition-colors">
+                Reddet
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      bannerEl.innerHTML = permCardHtml + requestsHtml;
+    }
+
+    window.approveRefereeRequest = async function(tId, matchId) {
+      const m = (currentTournament?.id === tId ? tournamentMatches[matchId] : null) || allMatchesWatcher[`${tId}_${matchId}`];
+      if (!m || !m.refRequest) return;
+      const req = m.refRequest;
+      const updatedHistory = getMatchRefereesList(m);
+      if (req.refereeName && !updatedHistory.some(x => x.toLocaleLowerCase('tr-TR') === req.refereeName.toLocaleLowerCase('tr-TR'))) {
+        updatedHistory.push(req.refereeName);
+      }
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
+          status: 'live',
+          refereeName: req.refereeName,
+          refereeHistory: updatedHistory,
+          initialServer: req.initialServer || m.initialServer || 'p1',
+          setsToWin: req.setsToWin || m.setsToWin || 2,
+          pointsToWin: req.pointsToWin || m.pointsToWin || 11,
+          approvedRefSessionId: req.sessionId,
+          activeRefSessionId: req.sessionId,
+          refHeartbeatAt: Date.now(),
+          refRequest: null,
+          updatedAt: Date.now()
+        });
+        showToast(`${req.refereeName} için maç onaylandı!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Onay verilirken hata oluştu.', 'error');
+      }
+    };
+
+    window.rejectRefereeRequest = async function(tId, matchId) {
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
+          refRequest: null,
+          updatedAt: Date.now()
+        });
+        showToast('Hakem isteği reddedildi.', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('İstek reddedilirken hata oluştu.', 'error');
+      }
+    };
+
+    window.cancelMyRefereeRequest = async function(matchId) {
+      if (!currentTournament) return;
+      pendingRefereeMatchId = null;
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`), {
+          refRequest: null,
+          updatedAt: Date.now()
+        });
+        showToast('Yönetici onay isteği iptal edildi.', 'info');
+        renderMatchesTab();
+      } catch (err) {
+        console.error(err);
+      }
+    };
+
+    function checkPendingRefereeApproval() {
+      if (currentRole !== 'referee' || !currentTournament) return;
+      const approvedMatch = Object.values(tournamentMatches).find(
+        m => m.status === 'live' && m.approvedRefSessionId === DEVICE_SESSION_ID && (!sbState || sbState.matchId !== m.id)
+      );
+      if (approvedMatch) {
+        if (pendingRefereeMatchId === approvedMatch.id) {
+          pendingRefereeMatchId = null;
+          showToast('Yönetici onayladı! Skor tabelası açılıyor...', 'success');
+          launchTournamentScoreboard(approvedMatch.id, approvedMatch);
+        }
+        return;
+      }
+      if (pendingRefereeMatchId) {
+        const pm = tournamentMatches[pendingRefereeMatchId];
+        if (!pm || (!pm.refRequest && pm.approvedRefSessionId !== DEVICE_SESSION_ID)) {
+          pendingRefereeMatchId = null;
+          showToast('Yönetici isteği reddetti veya maç durumu değişti.', 'warning');
+        }
+      }
+    }
+
+    // ==========================================
+    // FIREBASE BAŞLATMA & DİNLEYİCİLER
+    // ==========================================
     async function initFirebase() {
       const statusEl = document.getElementById('connection-status');
       try {
@@ -1150,19 +1373,18 @@
     }
 
     function listenToAllMatchesForAdminAlerts() {
-      if (!currentUser || !db || unsubAllMatches) return;
-      const mColRef = collection(db, 'artifacts', appId, 'public', 'data', 'matches');
-      unsubAllMatches = onSnapshot(mColRef, (snapshot) => {
-        const grouped = {};
+      if (!currentUser || !db) return;
+      if (unsubAllMatches) { unsubAllMatches(); unsubAllMatches = null; }
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'matches');
+      unsubAllMatches = onSnapshot(colRef, (snapshot) => {
+        const map = {};
         snapshot.forEach(d => {
           const data = d.data();
-          if (!data || !data.tournamentId) return;
-          if (!grouped[data.tournamentId]) grouped[data.tournamentId] = [];
-          grouped[data.tournamentId].push(data);
+          map[`${data.tournamentId}_${data.id}`] = data;
         });
-        allMatchesWatcher = grouped;
+        allMatchesWatcher = map;
         renderAdminTopRequestBanner();
-      }, (err) => console.error("Global maç dinleme hatası:", err));
+      }, () => {});
     }
 
     function checkUrlForTournamentCode() {
@@ -1203,9 +1425,10 @@
 
       const savedSet = new Set(getSavedTournamentIds());
       const hiddenSet = new Set(getHiddenTournamentIds());
+      const dismissedSet = new Set(getDismissedTournamentIds());
 
       allTournaments.forEach(t => {
-        if (currentUser && t.creatorUid === currentUser.uid && !hiddenSet.has(t.id) && !savedSet.has(t.id)) {
+        if (currentUser && t.creatorUid === currentUser.uid && !hiddenSet.has(t.id) && !dismissedSet.has(t.id) && !savedSet.has(t.id)) {
           savedSet.add(t.id);
           addSavedTournamentId(t.id);
           if (getSavedRoleForTournament(t.id) === 'spectator') {
@@ -1215,7 +1438,7 @@
       });
 
       const visibleTournaments = allTournaments.filter(t => savedSet.has(t.id) && !hiddenSet.has(t.id));
-      const hiddenTournaments = allTournaments.filter(t => hiddenSet.has(t.id) && !savedSet.has(t.id));
+      const hiddenTournaments = allTournaments.filter(t => hiddenSet.has(t.id) && !savedSet.has(t.id) && !dismissedSet.has(t.id));
       countBadge.textContent = `${visibleTournaments.length} Turnuva`;
 
       if (hiddenBar) {
@@ -1268,6 +1491,9 @@
       }).join('');
     }
 
+    // ==========================================
+    // TURNUVA OLUŞTURMA & KATILMA
+    // ==========================================
     window.openCreateTournamentModal = function() {
       if (!currentUser || !db) {
         showToast('Canlı turnuva için Firebase ayarlarını dosyaya ekleyin.', 'warning');
@@ -1456,7 +1682,7 @@
         addSavedTournamentId(code);
         renderActiveTournamentsList();
         input.value = '';
-        openTournament(code, getSavedRoleForTournament(code));
+        openTournament(code);
       } catch (err) {
         console.error(err);
         showToast('Turnuvaya katılırken hata oluştu.', 'error');
@@ -1468,9 +1694,10 @@
       if (unsubMatches) { unsubMatches(); unsubMatches = null; }
 
       addSavedTournamentId(code);
-      const resolvedRole = initialRole || getSavedRoleForTournament(code);
-      currentRole = resolvedRole;
-      saveRoleForTournament(code, resolvedRole);
+      const effectiveRole = initialRole || getSavedRoleForTournament(code);
+      currentRole = effectiveRole;
+      saveRoleForTournament(code, effectiveRole);
+      if (effectiveRole === 'admin') requestAdminBrowserNotificationPermission();
 
       tournamentMatches = {};
       viewedGroupRound = null;
@@ -1478,6 +1705,7 @@
       matchDayFilter = 'all';
       matchPlayerQuery = '';
       playerDraftText = '';
+      pendingRefereeMatchId = null;
       document.getElementById('view-home').classList.add('hidden');
       document.getElementById('view-tournament').classList.remove('hidden');
 
@@ -1489,13 +1717,7 @@
           return;
         }
         currentTournament = { id: snap.id, ...snap.data() };
-        if (currentUser && currentTournament.creatorUid === currentUser.uid && getSavedRoleForTournament(code) === 'spectator') {
-          currentRole = 'admin';
-          saveRoleForTournament(code, 'admin');
-        }
-        if (currentRole === 'admin') requestBrowserNotificationPermission();
         renderTournamentUI();
-        renderAdminTopRequestBanner();
       }, (err) => console.error("Turnuva dinleme hatası:", err));
 
       const mColRef = collection(db, 'artifacts', appId, 'public', 'data', 'matches');
@@ -1508,6 +1730,18 @@
           }
         });
         tournamentMatches = map;
+        if (sbState && sbState.mode === 'tournament') {
+          const liveM = map[sbState.matchId];
+          const wasRevoked = !liveM || liveM.status !== 'live' || (currentRole === 'referee' && liveM.activeRefSessionId !== DEVICE_SESSION_ID && liveM.approvedRefSessionId !== DEVICE_SESSION_ID);
+          if (wasRevoked) {
+            stopScoreboardHeartbeat();
+            document.getElementById('view-scoreboard').classList.add('hidden');
+            sbState = null;
+            if (liveM && liveM.status === 'live') {
+              showToast('Yönetici sizi maçtan çekti.', 'warning');
+            }
+          }
+        }
         if (currentTournament) {
           renderTournamentUI();
           checkPendingRefereeApproval();
@@ -1516,7 +1750,7 @@
       }, (err) => console.error("Maç dinleme hatası:", err));
 
       if (!preserveTab) {
-        switchTab(resolvedRole === 'admin' ? 'admin' : 'matches');
+        switchTab(effectiveRole === 'admin' ? 'admin' : 'matches');
       }
     };
 
@@ -1526,6 +1760,7 @@
       currentTournament = null;
       tournamentMatches = {};
       viewedGroupRound = null;
+      pendingRefereeMatchId = null;
       document.getElementById('view-tournament').classList.add('hidden');
       document.getElementById('view-home').classList.remove('hidden');
       renderActiveTournamentsList();
@@ -1539,6 +1774,9 @@
       showToast(`Kod (${currentTournament.id}) ve link kopyalandı!`, 'success');
     };
 
+    // ==========================================
+    // YÖNETİCİ GÜVENLİK: PIN & TURNUVA KODU DEĞİŞTİRME
+    // ==========================================
     window.openUpdatePinsModal = function() {
       if (currentRole !== 'admin' || !currentTournament) return;
       const t = currentTournament;
@@ -1678,6 +1916,9 @@
       }
     };
 
+    // ==========================================
+    // ROL YÖNETİMİ
+    // ==========================================
     window.openRoleSwitchModal = function() {
       if (!currentTournament) return;
       const body = `
@@ -1722,7 +1963,7 @@
           showToast('Hatalı Yönetici PIN kodu!', 'error');
           return;
         }
-        requestBrowserNotificationPermission();
+        requestAdminBrowserNotificationPermission();
       } else if (targetRole === 'referee') {
         if (pinInput !== expectedRefPin) {
           showToast('Hatalı Hakem PIN kodu!', 'error');
@@ -1737,6 +1978,9 @@
       renderAdminTopRequestBanner();
     };
 
+    // ==========================================
+    // SEKME GEÇİŞLERİ & ANA RENDER
+    // ==========================================
     window.switchTab = function(tab) {
       activeTab = tab;
       if (tab === 'matches') {
@@ -1813,6 +2057,9 @@
       if (activeTab === 'admin') renderAdminTab();
     }
 
+    // ==========================================
+    // SEKME: CANLI MAÇLAR & FİKSTÜR
+    // ==========================================
     window.setMatchStatusFilter = function(f) { matchStatusFilter = f; renderMatchesTab(); };
     window.setMatchGroupFilter = function(g) { matchGroupFilter = g; renderMatchesTab(); };
     window.setMatchDayFilter = function(d) { matchDayFilter = d; renderMatchesTab(); };
@@ -1977,23 +2224,25 @@
         const dotHtml = isLiveHighlight
           ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-red-400'} live-dot"></span>`
           : '';
-        return `<button onclick="setMatchStatusFilter('${b.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${btnClass}">${dotHtml}<span>${b.label}</span></button>`;
+        return `<button onclick="setMatchStatusFilter('${b.id}')" class="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-colors inline-flex items-center gap-1 sm:gap-1.5 ${btnClass}">${dotHtml}<span>${b.label}</span></button>`;
       }).join('');
 
       const myPendingReqMatch = (currentRole === 'referee' && pendingRefereeMatchId)
-        ? allActiveMatches.find(m => m.id === pendingRefereeMatchId && m.refRequest && m.refRequest.sessionId === DEVICE_SESSION_ID)
+        ? tournamentMatches[pendingRefereeMatchId]
         : null;
-      const refereeWaitingBannerHtml = myPendingReqMatch ? `
-        <div class="bg-amber-950/35 border border-amber-500/45 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg">
-          <div class="text-xs text-amber-200 flex items-center gap-2">
-            <i class="fa-solid fa-hourglass-half text-amber-400 animate-pulse"></i>
-            <span><b>${escapeHtml(myPendingReqMatch.refRequest.refereeName)}</b> olarak <b>${escapeHtml(resolvePlayerName(currentTournament, myPendingReqMatch.p1Id, myPendingReqMatch.p1Name))} vs ${escapeHtml(resolvePlayerName(currentTournament, myPendingReqMatch.p2Id, myPendingReqMatch.p2Name))}</b> maçı için yönetici onayı bekleniyor (diğer sekmelerde gezinebilirsiniz).</span>
+      const refereeWaitingBannerHtml = (myPendingReqMatch && myPendingReqMatch.refRequest && myPendingReqMatch.refRequest.sessionId === DEVICE_SESSION_ID)
+        ? `
+          <div class="bg-amber-950/60 border border-amber-500/50 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs text-amber-100 flex items-center gap-2">
+              <i class="fa-solid fa-hourglass-half text-amber-400 animate-pulse"></i>
+              <span><b>${escapeHtml(myPendingReqMatch.p1Name)} vs ${escapeHtml(myPendingReqMatch.p2Name)}</b> maçı için yönetici onayı bekleniyor. Onaylanana kadar diğer sekmelerde gezinebilirsiniz.</span>
+            </div>
+            <button onclick="cancelMyRefereeRequest('${myPendingReqMatch.id}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+              İsteği İptal Et
+            </button>
           </div>
-          <button onclick="cancelMyRefereeRequest('${myPendingReqMatch.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold shrink-0">
-            İsteği İptal Et
-          </button>
-        </div>
-      ` : '';
+        `
+        : '';
 
       const allTournamentPlayers = [
         ...(currentTournament?.players || []),
@@ -2005,39 +2254,39 @@
 
       container.innerHTML = `
         ${refereeWaitingBannerHtml}
-        <div class="flex flex-wrap items-center justify-between gap-2.5 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-2.5">
-          <div class="flex flex-wrap items-center gap-1">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 bg-slate-900/60 border border-slate-800/80 rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5">
+          <div class="flex flex-wrap items-center gap-0.5 sm:gap-1">
             ${statusButtonsHtml}
           </div>
 
-          <div class="relative flex-1 min-w-[155px] sm:max-w-[210px]">
-            <i class="fa-solid fa-magnifying-glass text-slate-500 text-[11px] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <div class="relative flex-1 min-w-[120px] sm:min-w-[155px] sm:max-w-[210px]">
+            <i class="fa-solid fa-magnifying-glass text-slate-500 text-[10px] sm:text-[11px] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             <input id="match-player-filter-input" type="text" list="match-player-suggestions"
               value="${escapeHtml(matchPlayerQuery)}"
               oninput="setMatchPlayerQuery(this.value)"
               placeholder="Oyuncu ara..."
-              class="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-xl pl-8 ${matchPlayerQuery ? 'pr-7' : 'pr-3'} py-1.5 text-xs font-semibold text-white placeholder-slate-500 outline-none" />
+              class="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg sm:rounded-xl pl-7 sm:pl-8 ${matchPlayerQuery ? 'pr-6 sm:pr-7' : 'pr-2.5 sm:pr-3'} py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-white placeholder-slate-500 outline-none" />
             ${matchPlayerQuery ? `
-              <button onclick="setMatchPlayerQuery('')" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs px-1" title="Temizle">
+              <button onclick="setMatchPlayerQuery('')" class="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-[10px] sm:text-xs px-1" title="Temizle">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             ` : ''}
             ${playerSuggestionsHtml}
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1 sm:gap-1.5">
             ${uniqueDayEntries.length > 0 ? `
-              <select onchange="setMatchDayFilter(this.value)" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs font-bold text-sky-300 outline-none">
+              <select onchange="setMatchDayFilter(this.value)" class="bg-slate-950 border border-slate-800 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-bold text-sky-300 outline-none">
                 ${dayFilterOptionsHtml}
               </select>
             ` : ''}
             ${rounds.length > 0 ? `
-              <select onchange="setMatchGroupFilter(this.value)" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-200 outline-none">
+              <select onchange="setMatchGroupFilter(this.value)" class="bg-slate-950 border border-slate-800 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-bold text-slate-200 outline-none">
                 ${filterOptionsHtml}
               </select>
             ` : ''}
             ${currentRole === 'admin' && allActiveMatches.length > 0 ? `
-              <button onclick="openBulkMatchDaysModal()" class="px-3 py-1.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 text-sky-300 border border-sky-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors">
+              <button onclick="openBulkMatchDaysModal()" class="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-sky-600/20 hover:bg-sky-600/35 text-sky-300 border border-sky-500/40 text-[10px] sm:text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition-colors">
                 <i class="fa-solid fa-calendar-days"></i> <span>Maç Günleri</span>
               </button>
             ` : ''}
@@ -2049,7 +2298,7 @@
             Gösterilecek maç bulunamadı. ${Object.keys(tournamentMatches).length === 0 ? 'Yönetici "Oyuncular & Kura" sekmesinden kura çektiğinde maçlar burada listelenecektir.' : ''}
           </div>
         ` : `
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div class="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2.5">
             ${matches.map(m => renderMatchCard(m)).join('')}
           </div>
         `}
@@ -2117,64 +2366,75 @@
       const matchDayText = formatMatchDayLabel(m.matchDay);
       const canEditDay = currentRole === 'admin' && !isSuperseded && m.status !== 'cancelled';
       const dayBadgeHtml = matchDayText
-        ? `<span ${canEditDay ? `onclick="openSingleMatchDayModal('${m.id}')" title="Maç gününü değiştir"` : ''} class="${canEditDay ? 'cursor-pointer hover:border-sky-400' : ''} px-1.5 py-0.5 rounded-full bg-sky-950/60 text-sky-300 border border-sky-500/35 text-[9px] font-semibold inline-flex items-center gap-1"><i class="fa-regular fa-calendar"></i>${escapeHtml(matchDayText)}</span>`
+        ? `<span ${canEditDay ? `onclick="openSingleMatchDayModal('${m.id}')" title="Maç gününü değiştir"` : ''} class="${canEditDay ? 'cursor-pointer hover:border-sky-400' : ''} px-1 sm:px-1.5 py-0.5 rounded-full bg-sky-950/60 text-sky-300 border border-sky-500/35 text-[8px] sm:text-[9px] font-semibold inline-flex items-center gap-0.5"><i class="fa-regular fa-calendar"></i>${escapeHtml(matchDayText)}</span>`
         : (canEditDay
-          ? `<button onclick="openSingleMatchDayModal('${m.id}')" class="px-1.5 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-sky-300 border border-slate-700 text-[9px] font-semibold inline-flex items-center gap-1 transition-colors" title="Maç günü belirle"><i class="fa-regular fa-calendar-plus"></i>Gün</button>`
+          ? `<button onclick="openSingleMatchDayModal('${m.id}')" class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-sky-300 border border-slate-700 text-[8px] sm:text-[9px] font-semibold inline-flex items-center gap-0.5 transition-colors" title="Maç günü belirle"><i class="fa-regular fa-calendar-plus"></i>Gün</button>`
           : '');
       const refList = getMatchRefereesList(m);
       const currentRefDisplayName = (m.refereeName || m.tableNo || '').trim();
       let refBadgeHtml = '';
       if (m.status === 'live' && currentRefDisplayName) {
-        refBadgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[9px] font-semibold"><span class="text-blue-400 font-bold mr-0.5">Hakem:</span>${escapeHtml(currentRefDisplayName)}</span>`;
+        refBadgeHtml = `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[8px] sm:text-[9px] font-semibold truncate max-w-[90px] sm:max-w-none"><span class="text-blue-400 font-bold mr-0.5">Hakem:</span>${escapeHtml(currentRefDisplayName)}</span>`;
       } else if (m.status === 'completed' && refList.length > 0) {
         const label = refList.length > 1 ? 'Hakemler:' : 'Hakem:';
-        refBadgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[9px] font-semibold"><span class="text-blue-400 font-bold mr-0.5">${label}</span>${escapeHtml(refList.join(', '))}</span>`;
+        refBadgeHtml = `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[8px] sm:text-[9px] font-semibold truncate max-w-[100px] sm:max-w-none"><span class="text-blue-400 font-bold mr-0.5">${label}</span>${escapeHtml(refList.join(', '))}</span>`;
       }
 
       const statusBadge = isSuperseded
-        ? `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[9px] font-bold">TUR GEÇİLDİ</span>`
+        ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[8px] sm:text-[9px] font-bold">TUR GEÇİLDİ</span>`
         : m.status === 'live'
-        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[9px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full bg-red-500 live-dot"></span> CANLI</span>`
+        ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[8px] sm:text-[9px] font-extrabold"><span class="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-500 live-dot"></span> CANLI</span>`
         : m.status === 'completed'
-        ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-bold">${m.isForfeit ? 'HÜKMEN' : 'BİTTİ'}</span>`
+        ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[8px] sm:text-[9px] font-bold">${m.isForfeit ? 'HÜKMEN' : 'BİTTİ'}</span>`
         : m.status === 'cancelled'
-        ? `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-red-400/80 text-[9px] font-bold">İPTAL</span>`
-        : `<span class="px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-400 text-[9px] font-bold">SIRADAKİ</span>`;
+        ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-red-400/80 text-[8px] sm:text-[9px] font-bold">İPTAL</span>`
+        : `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-400 text-[8px] sm:text-[9px] font-bold">SIRADAKİ</span>`;
 
       const setHistoryText = (m.setHistory || []).map(s => `${s.p1}-${s.p2}`).join(' • ');
       const req = m.refRequest && m.refRequest.sessionId ? m.refRequest : null;
       const isMyPendingReq = req && req.sessionId === DEVICE_SESSION_ID;
       const isApprovedForThisDevice = m.approvedRefSessionId && m.approvedRefSessionId === DEVICE_SESSION_ID;
+      const hasActiveRef = m.status === 'live' && Boolean(m.activeRefSessionId) && ((Date.now() - (m.refHeartbeatAt || m.updatedAt || 0)) < LOCK_TIMEOUT_MS);
 
       let actionHtml = '';
       if (canRef && m.status !== 'cancelled') {
         if (currentRole === 'admin') {
           if (m.status === 'pending') {
             actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                  <i class="fa-solid fa-play text-[10px]"></i> Maçı Yönet
+              <div class="flex items-center gap-1 sm:gap-1.5">
+                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                  <i class="fa-solid fa-play text-[8px] sm:text-[10px]"></i> Maçı Yönet
                 </button>
               </div>
             `;
           } else if (m.status === 'live') {
-            actionHtml = `
-              <div class="flex items-center gap-1.5">
-                ${!lockedByOther ? `
-                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                    <i class="fa-solid fa-tablet-screen-button text-[10px]"></i> Skor Tabelası
+            if (hasActiveRef) {
+              actionHtml = `
+                <div class="flex items-center gap-1 sm:gap-1.5">
+                  ${!lockedByOther ? `
+                    <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                      <i class="fa-solid fa-tablet-screen-button text-[8px] sm:text-[10px]"></i> Skor Tabelası
+                    </button>
+                  ` : ''}
+                  <button onclick="pullRefereeFromMatch('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors" title="Hakemi maçtan çek">
+                    <i class="fa-solid fa-user-minus text-[8px] sm:text-[10px]"></i> Hakemi Çek
                   </button>
-                ` : ''}
-                <button onclick="pullRefereeFromMatch('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors" title="Hakemi maçtan çek">
-                  <i class="fa-solid fa-user-minus text-[10px]"></i> Hakemi Çek
-                </button>
-              </div>
-            `;
+                </div>
+              `;
+            } else {
+              actionHtml = `
+                <div class="flex items-center gap-1 sm:gap-1.5">
+                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
+                    <i class="fa-solid fa-tablet-screen-button text-[8px] sm:text-[10px] shrink-0"></i> <span>Hakem çıktı. Maçı devral</span>
+                  </button>
+                </div>
+              `;
+            }
           } else {
             actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <button onclick="confirmResetMatch('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                  <i class="fa-solid fa-rotate-left text-[10px]"></i> Maçı Sıfırla
+              <div class="flex items-center gap-1 sm:gap-1.5">
+                <button onclick="confirmResetMatch('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                  <i class="fa-solid fa-rotate-left text-[8px] sm:text-[10px]"></i> Maçı Sıfırla
                 </button>
               </div>
             `;
@@ -2182,53 +2442,53 @@
         } else if (currentRole === 'referee') {
           if (isMyPendingReq) {
             actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <div class="flex-1 py-1.5 px-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center justify-center gap-1">
+              <div class="flex items-center gap-1 sm:gap-1.5">
+                <div class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1">
                   <i class="fa-solid fa-hourglass-half animate-pulse"></i> Onay Bekleniyor...
                 </div>
-                <button onclick="cancelMyRefereeRequest('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold" title="İsteği İptal Et">
+                <button onclick="cancelMyRefereeRequest('${m.id}')" class="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-md sm:rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[9px] sm:text-[10px] font-bold" title="İsteği İptal Et">
                   İptal
                 </button>
               </div>
             `;
           } else if (req) {
             actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <button disabled class="flex-1 py-1.5 rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed">
-                  <i class="fa-solid fa-clock text-amber-400"></i> ${escapeHtml(req.refereeName)} Onay Bekliyor
+              <div class="flex items-center gap-1 sm:gap-1.5">
+                <button disabled class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed truncate">
+                  <i class="fa-solid fa-clock text-amber-400 shrink-0"></i> <span class="truncate">${escapeHtml(req.refereeName)} Onay Bekliyor</span>
                 </button>
               </div>
             `;
           } else if (m.status === 'pending') {
             actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                  <i class="fa-solid fa-play text-[10px]"></i> Maçı Yönet
+              <div class="flex items-center gap-1 sm:gap-1.5">
+                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                  <i class="fa-solid fa-play text-[8px] sm:text-[10px]"></i> Maçı Yönet
                 </button>
               </div>
             `;
           } else if (m.status === 'live') {
             if (lockedByOther) {
               actionHtml = `
-                <div class="flex items-center gap-1.5">
-                  <button disabled class="flex-1 py-1.5 rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed">
+                <div class="flex items-center gap-1 sm:gap-1.5">
+                  <button disabled class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed">
                     <i class="fa-solid fa-lock text-amber-400"></i> Başka Hakem Yönetiyor
                   </button>
                 </div>
               `;
             } else if (isApprovedForThisDevice) {
               actionHtml = `
-                <div class="flex items-center gap-1.5">
-                  <button onclick="launchTournamentScoreboard('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors">
-                    <i class="fa-solid fa-tablet-screen-button text-[10px]"></i> Skor Tabelası
+                <div class="flex items-center gap-1 sm:gap-1.5">
+                  <button onclick="launchTournamentScoreboard('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] sm:text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors">
+                    <i class="fa-solid fa-tablet-screen-button text-[8px] sm:text-[10px]"></i> Skor Tabelası
                   </button>
                 </div>
               `;
             } else {
               actionHtml = `
-                <div class="flex items-center gap-1.5">
-                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                    <i class="fa-solid fa-user-check text-[10px]"></i> Devralmak İçin Onay İste
+                <div class="flex items-center gap-1 sm:gap-1.5">
+                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
+                    <i class="fa-solid fa-user-check text-[8px] sm:text-[10px] shrink-0"></i> <span>Hakem Çıktı. Devralmak İçin İste</span>
                   </button>
                 </div>
               `;
@@ -2238,43 +2498,43 @@
       }
 
       return `
-        <div class="bg-slate-900 border ${m.status === 'live' && !isSuperseded ? 'border-red-500/60 shadow-lg shadow-red-950/20' : isFinal ? 'border-amber-500/40' : m.isThirdPlace ? 'border-orange-500/25' : (m.status === 'cancelled' || isSuperseded) ? 'border-slate-800/50 opacity-55' : 'border-slate-800'} rounded-xl p-2.5 flex flex-col justify-between gap-2">
-          <div class="flex items-center justify-between gap-1.5 text-[10px]">
+        <div class="bg-slate-900 border ${m.status === 'live' && !isSuperseded ? 'border-red-500/60 shadow-lg shadow-red-950/20' : isFinal ? 'border-amber-500/40' : m.isThirdPlace ? 'border-orange-500/25' : (m.status === 'cancelled' || isSuperseded) ? 'border-slate-800/50 opacity-55' : 'border-slate-800'} rounded-lg sm:rounded-xl p-1.5 sm:p-2.5 flex flex-col justify-between gap-1.5 sm:gap-2">
+          <div class="flex items-center justify-between gap-1 text-[8.5px] sm:text-[10px]">
             <span class="font-bold ${stageLabelClass} truncate">
-              ${isFinal ? '<i class="fa-solid fa-trophy mr-1"></i>' : m.isThirdPlace ? '<i class="fa-solid fa-award mr-1"></i>' : ''}${escapeHtml(stageLabel)}
+              ${isFinal ? '<i class="fa-solid fa-trophy mr-0.5"></i>' : m.isThirdPlace ? '<i class="fa-solid fa-award mr-0.5"></i>' : ''}${escapeHtml(stageLabel)}
             </span>
-            <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+            <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 flex-wrap justify-end">
               ${dayBadgeHtml}
               ${refBadgeHtml}
-              ${m.isReplacement ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[9px] font-bold">Telafi</span>` : ''}
+              ${m.isReplacement ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[8px] sm:text-[9px] font-bold">Telafi</span>` : ''}
               ${statusBadge}
             </div>
           </div>
 
-          <div class="bg-slate-950/75 border border-slate-800/80 rounded-lg divide-y divide-slate-800/70">
-            <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 ${m.winnerId && m.winnerId === m.p1Id ? 'bg-emerald-950/35' : ''}">
-              <div class="flex items-center gap-1.5 min-w-0">
+          <div class="bg-slate-950/75 border border-slate-800/80 rounded-md sm:rounded-lg divide-y divide-slate-800/70">
+            <div class="flex items-center justify-between gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 ${m.winnerId && m.winnerId === m.p1Id ? 'bg-emerald-950/35' : ''}">
+              <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
                 <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
-                <span class="font-bold text-xs truncate ${m.winnerId === m.p1Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p1DisplayName)}</span>
+                <span class="font-bold text-[10px] sm:text-xs truncate ${m.winnerId === m.p1Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p1DisplayName)}</span>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${m.status === 'live' && !isSuperseded ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">${m.currentP1Score || 0}</span>` : ''}
-                <span class="text-sm font-black tabular-nums ${m.winnerId === m.p1Id ? 'text-emerald-400' : 'text-white'}">${m.p1Sets || 0}</span>
+              <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                ${m.status === 'live' && !isSuperseded ? `<span class="text-[9px] sm:text-[10px] font-mono font-bold px-1 sm:px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">${m.currentP1Score || 0}</span>` : ''}
+                <span class="text-xs sm:text-sm font-black tabular-nums ${m.winnerId === m.p1Id ? 'text-emerald-400' : 'text-white'}">${m.p1Sets || 0}</span>
               </div>
             </div>
-            <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 ${m.winnerId && m.winnerId === m.p2Id ? 'bg-emerald-950/35' : ''}">
-              <div class="flex items-center gap-1.5 min-w-0">
+            <div class="flex items-center justify-between gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 ${m.winnerId && m.winnerId === m.p2Id ? 'bg-emerald-950/35' : ''}">
+              <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
                 <span class="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"></span>
-                <span class="font-bold text-xs truncate ${m.winnerId === m.p2Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p2DisplayName)}</span>
+                <span class="font-bold text-[10px] sm:text-xs truncate ${m.winnerId === m.p2Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p2DisplayName)}</span>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${m.status === 'live' && !isSuperseded ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">${m.currentP2Score || 0}</span>` : ''}
-                <span class="text-sm font-black tabular-nums ${m.winnerId === m.p2Id ? 'text-emerald-400' : 'text-white'}">${m.p2Sets || 0}</span>
+              <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                ${m.status === 'live' && !isSuperseded ? `<span class="text-[9px] sm:text-[10px] font-mono font-bold px-1 sm:px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">${m.currentP2Score || 0}</span>` : ''}
+                <span class="text-xs sm:text-sm font-black tabular-nums ${m.winnerId === m.p2Id ? 'text-emerald-400' : 'text-white'}">${m.p2Sets || 0}</span>
               </div>
             </div>
           </div>
 
-          ${setHistoryText ? `<div class="text-[10px] font-mono text-slate-400 text-center">${escapeHtml(setHistoryText)}</div>` : ''}
+          ${setHistoryText ? `<div class="text-[9px] sm:text-[10px] font-mono text-slate-400 text-center truncate">${escapeHtml(setHistoryText)}</div>` : ''}
 
           ${actionHtml}
         </div>
@@ -2288,14 +2548,16 @@
       const refName = (m.refereeName || m.tableNo || 'Hakem').trim();
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`), {
-          status: 'pending',
+          status: 'live',
+          refereeName: '',
+          tableNo: '',
           approvedRefSessionId: null,
           activeRefSessionId: null,
           refHeartbeatAt: null,
           refRequest: null,
           updatedAt: Date.now()
         });
-        showToast(`${refName} maçtan çekildi; maç tekrar Sıradaki durumuna alındı.`, 'info');
+        showToast(`${refName} maçtan çekildi; maç canlıda kaldı, devralınabilir.`, 'info');
       } catch (err) {
         console.error(err);
         showToast('Hakem maçtan çekilirken hata oluştu.', 'error');
@@ -2493,10 +2755,6 @@
         showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
         return;
       }
-      if (currentRole === 'referee' && m.approvedRefSessionId === DEVICE_SESSION_ID) {
-        launchTournamentScoreboard(matchId);
-        return;
-      }
       const existingRef = (m.refereeName || m.tableNo || '').trim();
       const isRefRole = currentRole === 'referee';
       const body = `
@@ -2506,12 +2764,6 @@
             <div class="text-xs text-slate-400 mt-1">Skor: <b class="text-white">${m.p1Sets || 0} - ${m.p2Sets || 0}</b> (${m.currentP1Score || 0} - ${m.currentP2Score || 0})</div>
           </div>
 
-          ${isRefRole ? `
-            <div class="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs">
-              <i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> Maçı yönetebilmek için <b>Yönetici Onayı</b> gereklidir.
-            </div>
-          ` : ''}
-
           ${existingRef ? `
             <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
               <div class="text-xs">
@@ -2519,15 +2771,16 @@
                 <div class="font-extrabold text-white text-sm mt-0.5">${escapeHtml(existingRef)}</div>
               </div>
               <button onclick="confirmTakeoverReferee('${matchId}', true)" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shrink-0 transition-colors">
-                ${isRefRole ? 'Onay İste (Devam Et)' : 'Evet, Devam Et'}
+                ${isRefRole ? 'Onay İste (Aynı Hakem)' : 'Evet, Devam Et'}
               </button>
             </div>
           ` : ''}
 
           <div>
-            <label class="block text-xs font-bold text-slate-400 mb-1">Yeni Hakem Devralıyorsa Adı</label>
-            <input id="takeover-ref-input" type="text" placeholder="Yeni hakem adını yazın..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
+            <label class="block text-xs font-bold text-slate-400 mb-1">${existingRef ? 'Yeni Hakem Devralıyorsa Adı' : 'Hakem Adı'}</label>
+            <input id="takeover-ref-input" type="text" placeholder="Hakem adını yazın..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
           </div>
+          ${isRefRole ? `<div class="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5"><i class="fa-solid fa-shield-halved mr-1"></i> Yönetici onayladığında skor tabelası otomatik açılacaktır.</div>` : ''}
         </div>
       `;
       const actions = `
@@ -2536,7 +2789,7 @@
           ${isRefRole ? 'Yönetici Onayı İste' : 'Yeni Hakemle Devral'}
         </button>
       `;
-      openModal(isRefRole ? 'Hakemlik Onayı İste' : 'Hakem Adı Onayı', body, actions);
+      openModal(isRefRole ? 'Devralmak İçin Yönetici Onayı' : 'Hakem Adı Onayı', body, actions);
     };
 
     window.confirmTakeoverReferee = async function(matchId, keepExisting = false) {
@@ -2548,7 +2801,7 @@
 
       const finalRefereeName = keepExisting ? existingRef : newName;
       if (!finalRefereeName) {
-        showToast(keepExisting ? 'Mevcut hakem bilgisi bulunamadı.' : 'Lütfen yeni hakem adını yazın.', 'warning');
+        showToast(keepExisting ? 'Mevcut hakem bilgisi bulunamadı.' : 'Lütfen hakem adını yazın.', 'warning');
         if (!keepExisting && inputEl) {
           inputEl.classList.add('border-red-500');
           inputEl.focus();
@@ -2558,13 +2811,33 @@
       closeModal();
 
       if (currentRole === 'referee') {
-        await submitRefereeApprovalRequest(matchId, {
-          type: 'takeover',
-          refereeName: finalRefereeName,
-          initialServer: m.initialServer || 'p1',
-          setsToWin: m.setsToWin || 2,
-          pointsToWin: m.pointsToWin || 11
-        });
+        try {
+          const matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`);
+          const latestSnap = await getDoc(matchDocRef);
+          const latestMatch = latestSnap.exists() ? latestSnap.data() : m;
+          if (isMatchLockedByOther(latestMatch)) {
+            showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
+            return;
+          }
+          if (latestMatch.refRequest && latestMatch.refRequest.sessionId && latestMatch.refRequest.sessionId !== DEVICE_SESSION_ID) {
+            showToast('Bu maç için zaten başka bir hakem yönetici onayı bekliyor.', 'warning');
+            return;
+          }
+          await updateDoc(matchDocRef, {
+            refRequest: {
+              sessionId: DEVICE_SESSION_ID,
+              refereeName: finalRefereeName,
+              requestedAt: Date.now()
+            },
+            updatedAt: Date.now()
+          });
+          pendingRefereeMatchId = matchId;
+          showToast('Yönetici onayı istendi. Onay beklenirken sayfalarda gezinebilirsiniz.', 'info');
+          renderMatchesTab();
+        } catch (err) {
+          console.error(err);
+          showToast('Onay isteği gönderilirken hata oluştu.', 'error');
+        }
         return;
       }
 
@@ -2589,9 +2862,9 @@
           status: 'live',
           refereeName: finalRefereeName,
           refereeHistory: updatedHistory,
+          tableNo: '',
           refRequest: null,
           approvedRefSessionId: DEVICE_SESSION_ID,
-          tableNo: '',
           activeRefSessionId: DEVICE_SESSION_ID,
           refHeartbeatAt: Date.now(),
           updatedAt: Date.now()
@@ -2624,11 +2897,6 @@
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
             <div class="text-sm font-extrabold text-white">${escapeHtml(m.p1Name)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(m.p2Name)}</div>
           </div>
-          ${isRefRole ? `
-            <div class="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs">
-              <i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> Bilgileri girdikten sonra isteğiniz <b>Yönetici Onayına</b> gönderilecektir.
-            </div>
-          ` : ''}
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-400 mb-1">Hakem Adı <span class="text-red-400">*</span></label>
@@ -2657,13 +2925,14 @@
               <input id="pm-pts" type="number" min="3" max="50" value="${m.pointsToWin || 11}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
             </div>
           </div>
+          ${isRefRole ? `<div class="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5"><i class="fa-solid fa-shield-halved mr-1"></i> Yönetici onayladığında skor tabelası otomatik açılacaktır.</div>` : ''}
         </div>
       `;
       const actions = `
         <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
         <button onclick="startConfiguredTournamentMatch('${matchId}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">${isRefRole ? 'Yönetici Onayı İste' : 'Başlat & Skor Tabelası'}</button>
       `;
-      openModal(isRefRole ? 'Hakemlik Onayı İste' : 'Maç Başlangıç Ayarları', body, actions);
+      openModal(isRefRole ? 'Maç Yönetimi İçin Onay İste' : 'Maç Başlangıç Ayarları', body, actions);
     };
 
     window.startConfiguredTournamentMatch = async function(matchId) {
@@ -2685,13 +2954,36 @@
       closeModal();
 
       if (currentRole === 'referee') {
-        await submitRefereeApprovalRequest(matchId, {
-          type: 'start',
-          refereeName,
-          initialServer,
-          setsToWin,
-          pointsToWin
-        });
+        try {
+          const matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`);
+          const latestSnap = await getDoc(matchDocRef);
+          const latestMatch = latestSnap.exists() ? latestSnap.data() : m;
+          if (latestMatch.status !== 'pending') {
+            showToast('Bu maç zaten başlatıldı.', 'warning');
+            return;
+          }
+          if (latestMatch.refRequest && latestMatch.refRequest.sessionId && latestMatch.refRequest.sessionId !== DEVICE_SESSION_ID) {
+            showToast('Bu maç için zaten başka bir hakem yönetici onayı bekliyor.', 'warning');
+            return;
+          }
+          await updateDoc(matchDocRef, {
+            refRequest: {
+              sessionId: DEVICE_SESSION_ID,
+              refereeName,
+              initialServer,
+              setsToWin,
+              pointsToWin,
+              requestedAt: Date.now()
+            },
+            updatedAt: Date.now()
+          });
+          pendingRefereeMatchId = matchId;
+          showToast('Yönetici onayı istendi. Onay beklenirken sayfalarda gezinebilirsiniz.', 'info');
+          renderMatchesTab();
+        } catch (err) {
+          console.error(err);
+          showToast('Onay isteği gönderilirken hata oluştu.', 'error');
+        }
         return;
       }
 
@@ -2704,12 +2996,12 @@
       const updated = {
         ...m,
         status: 'live',
+        refRequest: null,
+        approvedRefSessionId: DEVICE_SESSION_ID,
         activeRefSessionId: DEVICE_SESSION_ID,
         refHeartbeatAt: now,
         refereeName,
         refereeHistory: updatedHistory,
-        refRequest: null,
-        approvedRefSessionId: DEVICE_SESSION_ID,
         tableNo: '',
         initialServer,
         setsToWin,
@@ -2730,144 +3022,6 @@
         showToast('Maç başlatılırken hata oluştu.', 'error');
       }
     };
-
-    async function submitRefereeApprovalRequest(matchId, reqPayload) {
-      if (!currentTournament) return;
-      try {
-        const matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`);
-        const latestSnap = await getDoc(matchDocRef);
-        if (latestSnap.exists()) {
-          const latest = latestSnap.data();
-          if (latest.refRequest && latest.refRequest.sessionId && latest.refRequest.sessionId !== DEVICE_SESSION_ID) {
-            showToast(`Bu maç için zaten ${latest.refRequest.refereeName} onay bekliyor.`, 'warning');
-            return;
-          }
-          if (isMatchLockedByOther(latest)) {
-            showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
-            return;
-          }
-        }
-        await updateDoc(matchDocRef, {
-          refRequest: {
-            sessionId: DEVICE_SESSION_ID,
-            refereeName: reqPayload.refereeName,
-            type: reqPayload.type || 'start',
-            initialServer: reqPayload.initialServer || 'p1',
-            setsToWin: reqPayload.setsToWin || 2,
-            pointsToWin: reqPayload.pointsToWin || 11,
-            requestedAt: Date.now()
-          },
-          updatedAt: Date.now()
-        });
-        pendingRefereeMatchId = matchId;
-        showToast('Yönetici onayı istendi. Onay geldiğinde skor tabelası açılacak; bu sırada diğer sayfalarda gezinebilirsiniz.', 'info');
-        renderTournamentUI();
-      } catch (err) {
-        console.error(err);
-        showToast('Onay isteği gönderilirken hata oluştu.', 'error');
-      }
-    }
-
-    window.cancelMyRefereeRequest = async function(matchId) {
-      if (!currentTournament) return;
-      const m = tournamentMatches[matchId];
-      if (pendingRefereeMatchId === matchId) pendingRefereeMatchId = null;
-      if (!m || !m.refRequest || m.refRequest.sessionId !== DEVICE_SESSION_ID) {
-        renderTournamentUI();
-        return;
-      }
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`), {
-          refRequest: null,
-          updatedAt: Date.now()
-        });
-        showToast('Hakemlik isteği iptal edildi.', 'info');
-      } catch (err) {
-        console.error(err);
-      }
-    };
-
-    window.approveRefereeRequest = async function(matchId, targetTournamentId = null) {
-      const tId = targetTournamentId || (currentTournament ? currentTournament.id : null);
-      if (!tId) return;
-      const roleForT = (currentTournament && currentTournament.id === tId) ? currentRole : getSavedRoleForTournament(tId);
-      if (roleForT !== 'admin') return;
-
-      const m = (currentTournament && currentTournament.id === tId)
-        ? tournamentMatches[matchId]
-        : (allMatchesWatcher[tId] || []).find(x => x.id === matchId);
-      if (!m || !m.refRequest || !m.refRequest.sessionId) {
-        showToast('Bekleyen onay isteği bulunamadı.', 'warning');
-        return;
-      }
-      const req = m.refRequest;
-      const updatedHistory = getMatchRefereesList(m);
-      if (!updatedHistory.some(x => x.toLocaleLowerCase('tr-TR') === req.refereeName.toLocaleLowerCase('tr-TR'))) {
-        updatedHistory.push(req.refereeName);
-      }
-      const now = Date.now();
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
-          status: 'live',
-          refereeName: req.refereeName,
-          refereeHistory: updatedHistory,
-          initialServer: req.initialServer || m.initialServer || 'p1',
-          setsToWin: req.setsToWin || m.setsToWin || 2,
-          pointsToWin: req.pointsToWin || m.pointsToWin || 11,
-          approvedRefSessionId: req.sessionId,
-          activeRefSessionId: req.sessionId,
-          refHeartbeatAt: now,
-          refRequest: null,
-          tableNo: '',
-          updatedAt: now
-        });
-        showToast(`${req.refereeName} için maç yönetimi onaylandı!`, 'success');
-      } catch (err) {
-        console.error(err);
-        showToast('Onay verilirken hata oluştu.', 'error');
-      }
-    };
-
-    window.rejectRefereeRequest = async function(matchId, targetTournamentId = null) {
-      const tId = targetTournamentId || (currentTournament ? currentTournament.id : null);
-      if (!tId) return;
-      const roleForT = (currentTournament && currentTournament.id === tId) ? currentRole : getSavedRoleForTournament(tId);
-      if (roleForT !== 'admin') return;
-
-      const m = (currentTournament && currentTournament.id === tId)
-        ? tournamentMatches[matchId]
-        : (allMatchesWatcher[tId] || []).find(x => x.id === matchId);
-      if (!m || !m.refRequest) return;
-      const refName = m.refRequest.refereeName || 'Hakem';
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
-          refRequest: null,
-          updatedAt: Date.now()
-        });
-        showToast(`${refName} isteği reddedildi.`, 'info');
-      } catch (err) {
-        console.error(err);
-        showToast('İstek reddedilirken hata oluştu.', 'error');
-      }
-    };
-
-    function checkPendingRefereeApproval() {
-      if (!pendingRefereeMatchId || !currentTournament) return;
-      const m = tournamentMatches[pendingRefereeMatchId];
-      if (!m) {
-        pendingRefereeMatchId = null;
-        return;
-      }
-      if (m.approvedRefSessionId === DEVICE_SESSION_ID && !m.refRequest) {
-        const approvedId = pendingRefereeMatchId;
-        pendingRefereeMatchId = null;
-        showToast('Yönetici onayladı! Skor tabelası açılıyor...', 'success');
-        launchTournamentScoreboard(approvedId, m);
-      } else if (!m.refRequest) {
-        pendingRefereeMatchId = null;
-        showToast('Hakemlik isteğiniz yönetici tarafından onaylanmadı.', 'error');
-      }
-    }
 
     window.confirmResetMatch = function(matchId) {
       const m = tournamentMatches[matchId];
@@ -2893,12 +3047,12 @@
         const resetData = {
           ...m,
           status: 'pending',
-          refereeName: '',
-          refereeHistory: [],
           refRequest: null,
           approvedRefSessionId: null,
           activeRefSessionId: null,
           refHeartbeatAt: null,
+          refereeName: '',
+          refereeHistory: [],
           tableNo: '',
           p1Sets: 0, p2Sets: 0,
           currentP1Score: 0, currentP2Score: 0,
@@ -2935,6 +3089,9 @@
       }
     };
 
+    // ==========================================
+    // SEKME: PUAN DURUMU (ÇOK TURLU GRUPLAR)
+    // ==========================================
     function calculateGroupStandings(group) {
       if (!group || !currentTournament) return [];
       const noShowSet = new Set(group.noShowPlayerIds || []);
@@ -3078,9 +3235,9 @@
 
       if (rounds.length > 1) {
         html += `
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-2">
             ${rounds.map(r => `
-              <button onclick="setViewedGroupRound(${r.roundNumber})" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${r.roundNumber === selectedRound.roundNumber ? 'bg-emerald-600 text-white shadow' : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-white'}">
+              <button onclick="setViewedGroupRound(${r.roundNumber})" class="px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${r.roundNumber === selectedRound.roundNumber ? 'bg-emerald-600 text-white shadow' : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-white'}">
                 ${escapeHtml(r.name)} ${activeRound && r.roundNumber === activeRound.roundNumber ? '<span class="ml-1 text-[10px] opacity-80">(Aktif)</span>' : ''}
               </button>
             `).join('')}
@@ -3089,8 +3246,8 @@
       }
 
       html += `
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-col gap-2">
-          <div class="text-[11px] text-slate-300 flex flex-wrap items-center gap-1.5">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex flex-col gap-1.5">
+          <div class="text-[11px] sm:text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 font-extrabold">${escapeHtml(selectedRound.name)}</span>
             <span>İlk <b class="text-white">${advance}</b> kişi çıkar</span>
             <span class="text-slate-600">•</span>
@@ -3101,16 +3258,16 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             ${currentRole === 'admin' && isViewingActive ? `
               <div class="flex flex-wrap items-center gap-1.5">
-                <button onclick="openNextGroupRoundModal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1">
+                <button onclick="openNextGroupRoundModal()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1">
                   <i class="fa-solid fa-layer-group"></i> Yeni Grup Turu (${selectedRound.roundNumber + 1}. Tur)
                 </button>
-                <button onclick="startKnockoutFromGroups()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center gap-1">
+                <button onclick="startKnockoutFromGroups()" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center gap-1">
                   <i class="fa-solid fa-trophy"></i> Eleme Aşamasını Başlat
                 </button>
               </div>
             ` : ''}
-            <div class="text-[10px] text-slate-400 leading-tight">
-              <span class="text-slate-500 font-bold">Sıralama:</span> Puan &gt; G &gt; Set Av. &gt; Sayı Av. &gt; İkili Av. &gt; Set &gt; Sayı
+            <div class="text-[9.5px] sm:text-[10.5px] text-slate-400 leading-tight">
+              <span class="text-slate-500 font-bold">Sıralama:</span> Puan &gt; Galibiyet &gt; Set Averajı &gt; Sayı Averajı &gt; İkili Averaj &gt; Alınan Set &gt; Alınan Sayı
             </div>
           </div>
         </div>
@@ -3139,19 +3296,19 @@
             </div>
 
             <div class="w-full">
-              <table class="w-full text-left border-collapse table-fixed text-[10px] sm:text-xs">
+              <table class="w-full text-left border-collapse table-fixed text-[9px] sm:text-xs">
                 <thead>
                   <tr class="border-b border-slate-800 text-slate-400 bg-slate-950/30">
-                    <th class="py-2 pl-2 pr-0.5 font-bold w-[20px] sm:w-[26px]">#</th>
+                    <th class="py-2 pl-1.5 sm:pl-2 pr-0.5 font-bold w-[16px] sm:w-[26px]">#</th>
                     <th class="py-2 px-1 font-bold">Oyuncu</th>
-                    <th onclick="showColHint(this, 'O', 'Oynanan Maç', event)" class="py-2 px-0.5 font-bold text-center w-[20px] sm:w-[28px] cursor-pointer select-none" title="Oynanan Maç">O</th>
-                    <th onclick="showColHint(this, 'G', 'Galibiyet', event)" class="py-2 px-0.5 font-bold text-center w-[20px] sm:w-[28px] cursor-pointer select-none" title="Galibiyet">G</th>
-                    <th onclick="showColHint(this, 'M', 'Mağlubiyet', event)" class="py-2 px-0.5 font-bold text-center w-[20px] sm:w-[28px] cursor-pointer select-none" title="Mağlubiyet">M</th>
-                    <th onclick="showColHint(this, 'Set', 'Aldığı - Verdiği Set', event)" class="py-2 px-0.5 font-bold text-center w-[30px] sm:w-[40px] cursor-pointer select-none" title="Aldığı-Verdiği Set">Set</th>
-                    <th onclick="showColHint(this, 'Set Av.', 'Set Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[26px] sm:w-[42px] cursor-pointer select-none" title="Set Averajı"><span class="sm:hidden">SAv</span><span class="hidden sm:inline">Set Av.</span></th>
-                    <th onclick="showColHint(this, 'Sayı Av.', 'Sayı Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[28px] sm:w-[44px] cursor-pointer select-none" title="Sayı Averajı"><span class="sm:hidden">SyA</span><span class="hidden sm:inline">Sayı Av.</span></th>
-                    <th class="py-2 pl-0.5 pr-2 font-bold text-center text-white w-[30px] sm:w-[42px]" title="Puan"><span class="sm:hidden">Pr</span><span class="hidden sm:inline">Puan</span></th>
-                    ${showActionCol ? `<th class="py-2 pr-1.5 font-bold text-right w-[42px] sm:w-[54px]"></th>` : ''}
+                    <th onclick="showColHint(this, 'O', 'Oynanan Maç', event)" class="py-2 px-0.5 font-bold text-center w-[16px] sm:w-[28px] cursor-pointer select-none" title="Oynanan Maç">O</th>
+                    <th onclick="showColHint(this, 'G', 'Galibiyet', event)" class="py-2 px-0.5 font-bold text-center w-[16px] sm:w-[28px] cursor-pointer select-none" title="Galibiyet">G</th>
+                    <th onclick="showColHint(this, 'M', 'Mağlubiyet', event)" class="py-2 px-0.5 font-bold text-center w-[16px] sm:w-[28px] cursor-pointer select-none" title="Mağlubiyet">M</th>
+                    <th onclick="showColHint(this, 'Set', 'Aldığı - Verdiği Set', event)" class="py-2 px-0.5 font-bold text-center w-[26px] sm:w-[40px] cursor-pointer select-none" title="Aldığı-Verdiği Set">Set</th>
+                    <th onclick="showColHint(this, 'Set Av.', 'Set Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[36px] sm:w-[50px] whitespace-nowrap cursor-pointer select-none" title="Set Averajı">Set Av.</th>
+                    <th onclick="showColHint(this, 'Sayı Av.', 'Sayı Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[40px] sm:w-[54px] whitespace-nowrap cursor-pointer select-none" title="Sayı Averajı">Sayı Av.</th>
+                    <th class="py-2 pl-0.5 pr-1 sm:pr-2 font-bold text-center text-white w-[30px] sm:w-[44px] whitespace-nowrap" title="Puan">Puan</th>
+                    ${showActionCol ? `<th class="py-2 pr-1.5 font-bold text-right w-[46px] sm:w-[58px]"></th>` : ''}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/70">
@@ -3159,7 +3316,7 @@
                     const qualifies = !r.noShow && idx < advance;
                     return `
                       <tr class="${r.noShow ? 'opacity-45 bg-red-950/10' : qualifies ? 'bg-emerald-950/20' : 'hover:bg-slate-800/30'}">
-                        <td class="py-2 pl-2 pr-0.5 font-black ${qualifies ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
+                        <td class="py-2 pl-1.5 sm:pl-2 pr-0.5 font-black ${qualifies ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
                         <td class="py-2 px-1 font-semibold ${r.noShow ? 'line-through text-slate-400' : 'text-white'} truncate" title="${escapeHtml(r.name)}">
                           ${escapeHtml(r.name)}${r.noShow ? ' <span class="text-[8px] text-red-400 font-bold">(YOK)</span>' : ''}
                         </td>
@@ -3169,11 +3326,11 @@
                         <td class="py-2 px-0.5 text-center text-slate-300 tabular-nums">${r.setsWon}-${r.setsLost}</td>
                         <td class="py-2 px-0.5 text-center font-mono tabular-nums ${r.setDiff > 0 ? 'text-emerald-400' : r.setDiff < 0 ? 'text-red-400' : 'text-slate-400'}">${r.setDiff > 0 ? '+' : ''}${r.setDiff}</td>
                         <td class="py-2 px-0.5 text-center font-mono tabular-nums ${r.ptsDiff > 0 ? 'text-emerald-400' : r.ptsDiff < 0 ? 'text-red-400' : 'text-slate-400'}">${r.ptsDiff > 0 ? '+' : ''}${r.ptsDiff}</td>
-                        <td class="py-2 pl-0.5 pr-2 text-center font-black text-white tabular-nums">${r.points}</td>
+                        <td class="py-2 pl-0.5 pr-1 sm:pr-2 text-center font-black text-white tabular-nums">${r.points}</td>
                         ${showActionCol ? `
                           <td class="py-2 pr-1.5 text-right">
                             ${!r.noShow ? `
-                              <button onclick="openNoShowModal('${g.id}', '${r.id}')" class="px-1.5 py-0.5 rounded bg-red-600/15 hover:bg-red-600/30 text-red-400 border border-red-500/30 text-[9px] font-bold transition-colors" title="Gelmeyen oyuncuyu işaretle">
+                              <button onclick="openNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-red-600/15 hover:bg-red-600/30 text-red-400 border border-red-500/30 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap" title="Gelmeyen oyuncuyu işaretle">
                                 Gelmedi
                               </button>
                             ` : '<span class="text-[9px] text-slate-500">—</span>'}
@@ -5955,9 +6112,75 @@
       if (hasLive) renderTournamentUI();
     }, 5000);
 
+    // ==========================================
+    // TELEFON GERİ TUŞU (BACK BUTTON) YÖNETİMİ
+    // ==========================================
+    let allowAppExit = false;
+
+    function pushAppHistoryGuard() {
+      try {
+        window.history.pushState({ masteGuard: true }, '', window.location.href);
+      } catch (e) {}
+    }
+
+    function setupMobileBackButtonHandler() {
+      pushAppHistoryGuard();
+
+      window.addEventListener('popstate', () => {
+        if (allowAppExit) return;
+
+        // 1. En üstte açık bir modal varsa önce onu kapat
+        const modalOverlay = document.getElementById('modal-overlay');
+        if (modalOverlay && !modalOverlay.classList.contains('hidden')) {
+          closeModal();
+          pushAppHistoryGuard();
+          return;
+        }
+
+        // 2. Skor tabelası açıksa önce skor tabelası çıkış onayını aç
+        const sbView = document.getElementById('view-scoreboard');
+        if (sbView && !sbView.classList.contains('hidden')) {
+          confirmCloseScoreboard();
+          pushAppHistoryGuard();
+          return;
+        }
+
+        // 3. Turnuva ekranındaysa ana sayfaya dön
+        const tourneyView = document.getElementById('view-tournament');
+        if (tourneyView && !tourneyView.classList.contains('hidden')) {
+          leaveTournament();
+          pushAppHistoryGuard();
+          return;
+        }
+
+        // 4. Ana sayfadayken çıkış onayı sor
+        pushAppHistoryGuard();
+        openModal(
+          'Uygulamadan Çık',
+          '<p class="text-sm text-slate-300">Uygulamadan çıkmak istediğine emin misin?</p>',
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Vazgeç</button>
+            <button onclick="confirmExitApplication()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold">Çık</button>
+          `
+        );
+      });
+    }
+
+    window.confirmExitApplication = function() {
+      closeModal();
+      allowAppExit = true;
+      try {
+        window.close();
+      } catch (e) {}
+      setTimeout(() => {
+        window.history.go(-2);
+      }, 60);
+    };
+
     window.addEventListener('DOMContentLoaded', () => {
       document.documentElement.style.setProperty('--live-sync-delay', `-${Date.now() % 2400}ms`);
       setupPwaManifestAndServiceWorker();
+      setupMobileBackButtonHandler();
       initFirebase();
     });
   </script>
