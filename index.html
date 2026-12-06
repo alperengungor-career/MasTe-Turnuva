@@ -1884,6 +1884,16 @@
         activeBtn.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-slate-800/50');
       }
       if (currentTournament) renderTournamentUI();
+      if (tab === 'matches') {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        requestAnimationFrame(() => {
+          window.scrollTo(0, 0);
+          document.documentElement.scrollTop = 0;
+          document.body.scrollTop = 0;
+        });
+      }
     };
 
     function renderTournamentUI() {
