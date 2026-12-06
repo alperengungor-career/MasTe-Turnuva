@@ -76,6 +76,20 @@
     }
     .animate-draw { animation: drawPop 0.25s ease-out; }
 
+    /* Eleme ağacı dokunmatik yakınlaştırma / sürükleme sahnesi */
+    .bracket-stage {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+      position: relative;
+    }
+    .bracket-transform-layer {
+      transform-origin: 0 0;
+      will-change: transform;
+      display: inline-block;
+    }
+
     /* Yatay (Landscape) Mobil Ekran Skorboard Optimizasyonu */
     .sb-big-score {
       font-size: clamp(3.75rem, min(22vw, 34vh), 170px);
@@ -459,6 +473,18 @@
 
     let sbState = null;
     let sbHeartbeatTimer = null;
+
+    // Eleme ağacı yakınlaştırma (zoom) ve sürükleme (pan) durumu
+    let bracketViewport = {
+      scale: 1,
+      fitScale: 1,
+      panX: 0,
+      panY: 0,
+      contentW: 0,
+      contentH: 0,
+      userAdjusted: false
+    };
+    let bracketGestureCleanup = null;
 
     const DEVICE_SESSION_ID = 'ref_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
     const LOCK_TIMEOUT_MS = 25000;
@@ -1540,6 +1566,7 @@
       matchPlayerQuery = '';
       playerDraftText = '';
       pendingRefereeMatchId = null;
+      bracketViewport.userAdjusted = false;
       document.getElementById('view-home').classList.add('hidden');
       document.getElementById('view-tournament').classList.remove('hidden');
 
@@ -1591,6 +1618,7 @@
     window.leaveTournament = function() {
       if (unsubTournament) { unsubTournament(); unsubTournament = null; }
       if (unsubMatches) { unsubMatches(); unsubMatches = null; }
+      if (bracketGestureCleanup) { bracketGestureCleanup(); bracketGestureCleanup = null; }
       currentTournament = null;
       tournamentMatches = {};
       viewedGroupRound = null;
@@ -1822,6 +1850,9 @@
       }
       if (tab === 'groups') {
         viewedGroupRound = null;
+      }
+      if (tab === 'bracket') {
+        bracketViewport.userAdjusted = false;
       }
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       document.getElementById(`tab-content-${tab}`).classList.remove('hidden');
@@ -2132,7 +2163,7 @@
             Gösterilecek maç bulunamadı. ${Object.keys(tournamentMatches).length === 0 ? 'Yönetici "Oyuncular & Kura" sekmesinden kura çektiğinde maçlar burada listelenecektir.' : ''}
           </div>
         ` : `
-          <div class="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2.5">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
             ${matches.map(m => renderMatchCard(m)).join('')}
           </div>
         `}
@@ -2200,29 +2231,29 @@
       const matchDayText = formatMatchDayLabel(m.matchDay);
       const canEditDay = currentRole === 'admin' && !isSuperseded && m.status !== 'cancelled';
       const dayBadgeHtml = matchDayText
-        ? `<span ${canEditDay ? `onclick="openSingleMatchDayModal('${m.id}')" title="Maç gününü değiştir"` : ''} class="${canEditDay ? 'cursor-pointer hover:border-sky-400' : ''} px-1 sm:px-1.5 py-0.5 rounded-full bg-sky-950/60 text-sky-300 border border-sky-500/35 text-[8px] sm:text-[9px] font-semibold inline-flex items-center gap-0.5"><i class="fa-regular fa-calendar"></i>${escapeHtml(matchDayText)}</span>`
+        ? `<span ${canEditDay ? `onclick="openSingleMatchDayModal('${m.id}')" title="Maç gününü değiştir"` : ''} class="${canEditDay ? 'cursor-pointer hover:border-sky-400' : ''} px-1.5 py-0.5 rounded-full bg-sky-950/60 text-sky-300 border border-sky-500/35 text-[9px] font-semibold inline-flex items-center gap-0.5"><i class="fa-regular fa-calendar"></i>${escapeHtml(matchDayText)}</span>`
         : (canEditDay
-          ? `<button onclick="openSingleMatchDayModal('${m.id}')" class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-sky-300 border border-slate-700 text-[8px] sm:text-[9px] font-semibold inline-flex items-center gap-0.5 transition-colors" title="Maç günü belirle"><i class="fa-regular fa-calendar-plus"></i>Gün</button>`
+          ? `<button onclick="openSingleMatchDayModal('${m.id}')" class="px-1.5 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-sky-300 border border-slate-700 text-[9px] font-semibold inline-flex items-center gap-0.5 transition-colors" title="Maç günü belirle"><i class="fa-regular fa-calendar-plus"></i>Gün</button>`
           : '');
       const refList = getMatchRefereesList(m);
       const currentRefDisplayName = (m.refereeName || m.tableNo || '').trim();
       let refBadgeHtml = '';
       if (m.status === 'live' && currentRefDisplayName) {
-        refBadgeHtml = `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[8px] sm:text-[9px] font-semibold truncate max-w-[90px] sm:max-w-none"><span class="text-blue-400 font-bold mr-0.5">Hakem:</span>${escapeHtml(currentRefDisplayName)}</span>`;
+        refBadgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[9px] font-semibold truncate max-w-[120px] sm:max-w-none"><span class="text-blue-400 font-bold mr-0.5">Hakem:</span>${escapeHtml(currentRefDisplayName)}</span>`;
       } else if (m.status === 'completed' && refList.length > 0) {
         const label = refList.length > 1 ? 'Hakemler:' : 'Hakem:';
-        refBadgeHtml = `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[8px] sm:text-[9px] font-semibold truncate max-w-[100px] sm:max-w-none"><span class="text-blue-400 font-bold mr-0.5">${label}</span>${escapeHtml(refList.join(', '))}</span>`;
+        refBadgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[9px] font-semibold truncate max-w-[130px] sm:max-w-none"><span class="text-blue-400 font-bold mr-0.5">${label}</span>${escapeHtml(refList.join(', '))}</span>`;
       }
 
       const statusBadge = isSuperseded
-        ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[8px] sm:text-[9px] font-bold">TUR GEÇİLDİ</span>`
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[9px] font-bold">TUR GEÇİLDİ</span>`
         : m.status === 'live'
-        ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[8px] sm:text-[9px] font-extrabold"><span class="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-500 live-dot"></span> CANLI</span>`
+        ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[9px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full bg-red-500 live-dot"></span> CANLI</span>`
         : m.status === 'completed'
-        ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[8px] sm:text-[9px] font-bold">${m.isForfeit ? 'HÜKMEN' : 'BİTTİ'}</span>`
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-bold">${m.isForfeit ? 'HÜKMEN' : 'BİTTİ'}</span>`
         : m.status === 'cancelled'
-        ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800 text-red-400/80 text-[8px] sm:text-[9px] font-bold">İPTAL</span>`
-        : `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-400 text-[8px] sm:text-[9px] font-bold">SIRADAKİ</span>`;
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-slate-800 text-red-400/80 text-[9px] font-bold">İPTAL</span>`
+        : `<span class="px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-400 text-[9px] font-bold">SIRADAKİ</span>`;
 
       const setHistoryText = (m.setHistory || []).map(s => `${s.p1}-${s.p2}`).join(' • ');
       const req = m.refRequest && m.refRequest.sessionId ? m.refRequest : null;
@@ -2235,40 +2266,40 @@
         if (currentRole === 'admin') {
           if (m.status === 'pending') {
             actionHtml = `
-              <div class="flex items-center gap-1 sm:gap-1.5">
-                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                  <i class="fa-solid fa-play text-[8px] sm:text-[10px]"></i> Maçı Yönet
+              <div class="flex items-center gap-1.5">
+                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                  <i class="fa-solid fa-play text-[10px]"></i> Maçı Yönet
                 </button>
               </div>
             `;
           } else if (m.status === 'live') {
             if (hasActiveRef) {
               actionHtml = `
-                <div class="flex items-center gap-1 sm:gap-1.5">
+                <div class="flex items-center gap-1.5">
                   ${!lockedByOther ? `
-                    <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                      <i class="fa-solid fa-tablet-screen-button text-[8px] sm:text-[10px]"></i> Skor Tabelası
+                    <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                      <i class="fa-solid fa-tablet-screen-button text-[10px]"></i> Skor Tabelası
                     </button>
                   ` : ''}
-                  <button onclick="pullRefereeFromMatch('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors" title="Hakemi maçtan çek">
-                    <i class="fa-solid fa-user-minus text-[8px] sm:text-[10px]"></i> Hakemi Çek
+                  <button onclick="pullRefereeFromMatch('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors" title="Hakemi maçtan çek">
+                    <i class="fa-solid fa-user-minus text-[10px]"></i> Hakemi Çek
                   </button>
                 </div>
               `;
             } else {
               actionHtml = `
-                <div class="flex items-center gap-1 sm:gap-1.5">
-                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
-                    <i class="fa-solid fa-tablet-screen-button text-[8px] sm:text-[10px] shrink-0"></i> <span>Hakem çıktı. Maçı devral</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
+                    <i class="fa-solid fa-tablet-screen-button text-[10px] shrink-0"></i> <span>Hakem çıktı. Maçı devral</span>
                   </button>
                 </div>
               `;
             }
           } else {
             actionHtml = `
-              <div class="flex items-center gap-1 sm:gap-1.5">
-                <button onclick="confirmResetMatch('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                  <i class="fa-solid fa-rotate-left text-[8px] sm:text-[10px]"></i> Maçı Sıfırla
+              <div class="flex items-center gap-1.5">
+                <button onclick="confirmResetMatch('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                  <i class="fa-solid fa-rotate-left text-[10px]"></i> Maçı Sıfırla
                 </button>
               </div>
             `;
@@ -2276,53 +2307,53 @@
         } else if (currentRole === 'referee') {
           if (isMyPendingReq) {
             actionHtml = `
-              <div class="flex items-center gap-1 sm:gap-1.5">
-                <div class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1">
+              <div class="flex items-center gap-1.5">
+                <div class="flex-1 py-1.5 px-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center justify-center gap-1">
                   <i class="fa-solid fa-hourglass-half animate-pulse"></i> Onay Bekleniyor...
                 </div>
-                <button onclick="cancelMyRefereeRequest('${m.id}')" class="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-md sm:rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[9px] sm:text-[10px] font-bold" title="İsteği İptal Et">
+                <button onclick="cancelMyRefereeRequest('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold" title="İsteği İptal Et">
                   İptal
                 </button>
               </div>
             `;
           } else if (req) {
             actionHtml = `
-              <div class="flex items-center gap-1 sm:gap-1.5">
-                <button disabled class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed truncate">
+              <div class="flex items-center gap-1.5">
+                <button disabled class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed truncate">
                   <i class="fa-solid fa-clock text-amber-400 shrink-0"></i> <span class="truncate">${escapeHtml(req.refereeName)} Onay Bekliyor</span>
                 </button>
               </div>
             `;
           } else if (m.status === 'pending') {
             actionHtml = `
-              <div class="flex items-center gap-1 sm:gap-1.5">
-                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                  <i class="fa-solid fa-play text-[8px] sm:text-[10px]"></i> Maçı Yönet
+              <div class="flex items-center gap-1.5">
+                <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                  <i class="fa-solid fa-play text-[10px]"></i> Maçı Yönet
                 </button>
               </div>
             `;
           } else if (m.status === 'live') {
             if (lockedByOther) {
               actionHtml = `
-                <div class="flex items-center gap-1 sm:gap-1.5">
-                  <button disabled class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed">
+                <div class="flex items-center gap-1.5">
+                  <button disabled class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed">
                     <i class="fa-solid fa-lock text-amber-400"></i> Başka Hakem Yönetiyor
                   </button>
                 </div>
               `;
             } else if (isApprovedForThisDevice) {
               actionHtml = `
-                <div class="flex items-center gap-1 sm:gap-1.5">
-                  <button onclick="launchTournamentScoreboard('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] sm:text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors">
-                    <i class="fa-solid fa-tablet-screen-button text-[8px] sm:text-[10px]"></i> Skor Tabelası
+                <div class="flex items-center gap-1.5">
+                  <button onclick="launchTournamentScoreboard('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors">
+                    <i class="fa-solid fa-tablet-screen-button text-[10px]"></i> Skor Tabelası
                   </button>
                 </div>
               `;
             } else {
               actionHtml = `
-                <div class="flex items-center gap-1 sm:gap-1.5">
-                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 sm:py-1.5 px-1.5 rounded-md sm:rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[9px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
-                    <i class="fa-solid fa-user-check text-[8px] sm:text-[10px] shrink-0"></i> <span>Hakem Çıktı. Devralmak İçin İste</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
+                    <i class="fa-solid fa-user-check text-[10px] shrink-0"></i> <span>Hakem Çıktı. Devralmak İçin İste</span>
                   </button>
                 </div>
               `;
@@ -2332,43 +2363,43 @@
       }
 
       return `
-        <div class="bg-slate-900 border ${m.status === 'live' && !isSuperseded ? 'border-red-500/60 shadow-lg shadow-red-950/20' : isFinal ? 'border-amber-500/40' : m.isThirdPlace ? 'border-orange-500/25' : (m.status === 'cancelled' || isSuperseded) ? 'border-slate-800/50 opacity-55' : 'border-slate-800'} rounded-lg sm:rounded-xl p-1.5 sm:p-2.5 flex flex-col justify-between gap-1.5 sm:gap-2">
-          <div class="flex items-center justify-between gap-1 text-[8.5px] sm:text-[10px]">
+        <div class="bg-slate-900 border ${m.status === 'live' && !isSuperseded ? 'border-red-500/60 shadow-lg shadow-red-950/20' : isFinal ? 'border-amber-500/40' : m.isThirdPlace ? 'border-orange-500/25' : (m.status === 'cancelled' || isSuperseded) ? 'border-slate-800/50 opacity-55' : 'border-slate-800'} rounded-xl p-2.5 flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-1 text-[10px]">
             <span class="font-bold ${stageLabelClass} truncate">
               ${isFinal ? '<i class="fa-solid fa-trophy mr-0.5"></i>' : m.isThirdPlace ? '<i class="fa-solid fa-award mr-0.5"></i>' : ''}${escapeHtml(stageLabel)}
             </span>
-            <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 flex-wrap justify-end">
+            <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
               ${dayBadgeHtml}
               ${refBadgeHtml}
-              ${m.isReplacement ? `<span class="px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[8px] sm:text-[9px] font-bold">Telafi</span>` : ''}
+              ${m.isReplacement ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[9px] font-bold">Telafi</span>` : ''}
               ${statusBadge}
             </div>
           </div>
 
-          <div class="bg-slate-950/75 border border-slate-800/80 rounded-md sm:rounded-lg divide-y divide-slate-800/70">
-            <div class="flex items-center justify-between gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 ${m.winnerId && m.winnerId === m.p1Id ? 'bg-emerald-950/35' : ''}">
-              <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
+          <div class="bg-slate-950/75 border border-slate-800/80 rounded-lg divide-y divide-slate-800/70">
+            <div class="flex items-center justify-between gap-1 px-2.5 py-1.5 ${m.winnerId && m.winnerId === m.p1Id ? 'bg-emerald-950/35' : ''}">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
-                <span class="font-bold text-[10px] sm:text-xs truncate ${m.winnerId === m.p1Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p1DisplayName)}</span>
+                <span class="font-bold text-xs truncate ${m.winnerId === m.p1Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p1DisplayName)}</span>
               </div>
-              <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                ${m.status === 'live' && !isSuperseded ? `<span class="text-[9px] sm:text-[10px] font-mono font-bold px-1 sm:px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">${m.currentP1Score || 0}</span>` : ''}
-                <span class="text-xs sm:text-sm font-black tabular-nums ${m.winnerId === m.p1Id ? 'text-emerald-400' : 'text-white'}">${m.p1Sets || 0}</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${m.status === 'live' && !isSuperseded ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">${m.currentP1Score || 0}</span>` : ''}
+                <span class="text-sm font-black tabular-nums ${m.winnerId === m.p1Id ? 'text-emerald-400' : 'text-white'}">${m.p1Sets || 0}</span>
               </div>
             </div>
-            <div class="flex items-center justify-between gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 ${m.winnerId && m.winnerId === m.p2Id ? 'bg-emerald-950/35' : ''}">
-              <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
+            <div class="flex items-center justify-between gap-1 px-2.5 py-1.5 ${m.winnerId && m.winnerId === m.p2Id ? 'bg-emerald-950/35' : ''}">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"></span>
-                <span class="font-bold text-[10px] sm:text-xs truncate ${m.winnerId === m.p2Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p2DisplayName)}</span>
+                <span class="font-bold text-xs truncate ${m.winnerId === m.p2Id ? 'text-emerald-300' : 'text-white'}">${escapeHtml(p2DisplayName)}</span>
               </div>
-              <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                ${m.status === 'live' && !isSuperseded ? `<span class="text-[9px] sm:text-[10px] font-mono font-bold px-1 sm:px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">${m.currentP2Score || 0}</span>` : ''}
-                <span class="text-xs sm:text-sm font-black tabular-nums ${m.winnerId === m.p2Id ? 'text-emerald-400' : 'text-white'}">${m.p2Sets || 0}</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${m.status === 'live' && !isSuperseded ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">${m.currentP2Score || 0}</span>` : ''}
+                <span class="text-sm font-black tabular-nums ${m.winnerId === m.p2Id ? 'text-emerald-400' : 'text-white'}">${m.p2Sets || 0}</span>
               </div>
             </div>
           </div>
 
-          ${setHistoryText ? `<div class="text-[9px] sm:text-[10px] font-mono text-slate-400 text-center truncate">${escapeHtml(setHistoryText)}</div>` : ''}
+          ${setHistoryText ? `<div class="text-[10px] font-mono text-slate-400 text-center truncate">${escapeHtml(setHistoryText)}</div>` : ''}
 
           ${actionHtml}
         </div>
@@ -3209,6 +3240,257 @@
       container.innerHTML = html;
     }
 
+    // ==========================================
+    // SEKME: ELEME AĞACI (OTOMATİK SIĞDIRMA + ZOOM & PAN)
+    // ==========================================
+    function applyBracketViewportTransform() {
+      const layer = document.getElementById('bracket-transform-layer');
+      const pctEl = document.getElementById('bracket-zoom-pct');
+      if (!layer) return;
+      layer.style.transform = `translate3d(${bracketViewport.panX}px, ${bracketViewport.panY}px, 0) scale(${bracketViewport.scale})`;
+      if (pctEl) {
+        pctEl.textContent = `${Math.round(bracketViewport.scale * 100)}%`;
+      }
+    }
+
+    function fitBracketToStage(forceResetUser = false) {
+      const stage = document.getElementById('bracket-stage');
+      const layer = document.getElementById('bracket-transform-layer');
+      if (!stage || !layer) return;
+
+      const stageW = stage.clientWidth;
+      const stageH = stage.clientHeight;
+      const contentW = layer.offsetWidth;
+      const contentH = layer.offsetHeight;
+      if (stageW <= 0 || stageH <= 0 || contentW <= 0 || contentH <= 0) return;
+
+      bracketViewport.contentW = contentW;
+      bracketViewport.contentH = contentH;
+
+      const padX = 16;
+      const padY = 16;
+      const availW = Math.max(120, stageW - padX);
+      const availH = Math.max(180, stageH - padY);
+
+      // Kaç tur olduğu fark etmeden tüm ağacı dikey ve yatay olarak olabildiğince ekrana sığdır
+      const rawFit = Math.min(availW / contentW, availH / contentH);
+      const fitScale = Math.max(0.14, Math.min(1.15, rawFit));
+      bracketViewport.fitScale = fitScale;
+
+      if (forceResetUser || !bracketViewport.userAdjusted) {
+        bracketViewport.scale = fitScale;
+        const scaledW = contentW * fitScale;
+        const scaledH = contentH * fitScale;
+        bracketViewport.panX = Math.max(8, (stageW - scaledW) / 2);
+        bracketViewport.panY = Math.max(8, (stageH - scaledH) / 2);
+      }
+
+      applyBracketViewportTransform();
+    }
+
+    window.bracketZoomBy = function(factor, centerClientX = null, centerClientY = null) {
+      const stage = document.getElementById('bracket-stage');
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      const cx = centerClientX !== null ? (centerClientX - rect.left) : (rect.width / 2);
+      const cy = centerClientY !== null ? (centerClientY - rect.top) : (rect.height / 2);
+
+      const oldScale = bracketViewport.scale;
+      const minScale = Math.max(0.12, bracketViewport.fitScale * 0.65);
+      const maxScale = 2.8;
+      const newScale = Math.max(minScale, Math.min(maxScale, oldScale * factor));
+      if (Math.abs(newScale - oldScale) < 0.001) return;
+
+      const worldX = (cx - bracketViewport.panX) / oldScale;
+      const worldY = (cy - bracketViewport.panY) / oldScale;
+
+      bracketViewport.scale = newScale;
+      bracketViewport.panX = cx - worldX * newScale;
+      bracketViewport.panY = cy - worldY * newScale;
+      bracketViewport.userAdjusted = true;
+      applyBracketViewportTransform();
+    };
+
+    window.bracketResetFit = function() {
+      bracketViewport.userAdjusted = false;
+      fitBracketToStage(true);
+    };
+
+    function setupBracketTouchAndMouseInteractions() {
+      if (bracketGestureCleanup) {
+        bracketGestureCleanup();
+        bracketGestureCleanup = null;
+      }
+      const stage = document.getElementById('bracket-stage');
+      if (!stage) return;
+
+      let isDragging = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let dragStartPanX = 0;
+      let dragStartPanY = 0;
+      let movedDuringPointer = false;
+
+      let isPinching = false;
+      let pinchStartDist = 0;
+      let pinchStartScale = 1;
+      let pinchWorldX = 0;
+      let pinchWorldY = 0;
+
+      const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+      const onTouchStart = (e) => {
+        if (e.touches.length === 2) {
+          isDragging = false;
+          isPinching = true;
+          bracketViewport.userAdjusted = true;
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          pinchStartDist = Math.max(10, getTouchDist(t1, t2));
+          pinchStartScale = bracketViewport.scale;
+
+          const rect = stage.getBoundingClientRect();
+          const midX = ((t1.clientX + t2.clientX) / 2) - rect.left;
+          const midY = ((t1.clientY + t2.clientY) / 2) - rect.top;
+          pinchWorldX = (midX - bracketViewport.panX) / pinchStartScale;
+          pinchWorldY = (midY - bracketViewport.panY) / pinchStartScale;
+        } else if (e.touches.length === 1 && !isPinching) {
+          const t = e.touches[0];
+          isDragging = true;
+          movedDuringPointer = false;
+          dragStartX = t.clientX;
+          dragStartY = t.clientY;
+          dragStartPanX = bracketViewport.panX;
+          dragStartPanY = bracketViewport.panY;
+        }
+      };
+
+      const onTouchMove = (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          isPinching = true;
+          bracketViewport.userAdjusted = true;
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          const dist = Math.max(10, getTouchDist(t1, t2));
+          const ratio = dist / pinchStartDist;
+          const minScale = Math.max(0.12, bracketViewport.fitScale * 0.65);
+          const maxScale = 2.8;
+          const nextScale = Math.max(minScale, Math.min(maxScale, pinchStartScale * ratio));
+
+          const rect = stage.getBoundingClientRect();
+          const midX = ((t1.clientX + t2.clientX) / 2) - rect.left;
+          const midY = ((t1.clientY + t2.clientY) / 2) - rect.top;
+
+          bracketViewport.scale = nextScale;
+          bracketViewport.panX = midX - pinchWorldX * nextScale;
+          bracketViewport.panY = midY - pinchWorldY * nextScale;
+          applyBracketViewportTransform();
+        } else if (e.touches.length === 1 && isDragging && !isPinching) {
+          const t = e.touches[0];
+          const dx = t.clientX - dragStartX;
+          const dy = t.clientY - dragStartY;
+          if (Math.hypot(dx, dy) > 6) {
+            movedDuringPointer = true;
+            bracketViewport.userAdjusted = true;
+          }
+          if (movedDuringPointer) {
+            e.preventDefault();
+            bracketViewport.panX = dragStartPanX + dx;
+            bracketViewport.panY = dragStartPanY + dy;
+            applyBracketViewportTransform();
+          }
+        }
+      };
+
+      const onTouchEnd = (e) => {
+        if (e.touches.length < 2) {
+          isPinching = false;
+        }
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          isDragging = true;
+          dragStartX = t.clientX;
+          dragStartY = t.clientY;
+          dragStartPanX = bracketViewport.panX;
+          dragStartPanY = bracketViewport.panY;
+        } else if (e.touches.length === 0) {
+          isDragging = false;
+        }
+      };
+
+      const onMouseDown = (e) => {
+        if (e.button !== 0) return;
+        isDragging = true;
+        movedDuringPointer = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragStartPanX = bracketViewport.panX;
+        dragStartPanY = bracketViewport.panY;
+      };
+
+      const onMouseMove = (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        if (Math.hypot(dx, dy) > 5) {
+          movedDuringPointer = true;
+          bracketViewport.userAdjusted = true;
+        }
+        if (movedDuringPointer) {
+          bracketViewport.panX = dragStartPanX + dx;
+          bracketViewport.panY = dragStartPanY + dy;
+          applyBracketViewportTransform();
+        }
+      };
+
+      const onMouseUp = () => {
+        isDragging = false;
+      };
+
+      const onWheel = (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        window.bracketZoomBy(factor, e.clientX, e.clientY);
+      };
+
+      const onClickCapture = (e) => {
+        if (movedDuringPointer) {
+          e.preventDefault();
+          e.stopPropagation();
+          movedDuringPointer = false;
+        }
+      };
+
+      const onResize = () => {
+        fitBracketToStage(false);
+      };
+
+      stage.addEventListener('touchstart', onTouchStart, { passive: false });
+      stage.addEventListener('touchmove', onTouchMove, { passive: false });
+      stage.addEventListener('touchend', onTouchEnd, { passive: true });
+      stage.addEventListener('touchcancel', onTouchEnd, { passive: true });
+      stage.addEventListener('mousedown', onMouseDown);
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+      stage.addEventListener('wheel', onWheel, { passive: false });
+      stage.addEventListener('click', onClickCapture, true);
+      window.addEventListener('resize', onResize);
+
+      bracketGestureCleanup = () => {
+        stage.removeEventListener('touchstart', onTouchStart);
+        stage.removeEventListener('touchmove', onTouchMove);
+        stage.removeEventListener('touchend', onTouchEnd);
+        stage.removeEventListener('touchcancel', onTouchEnd);
+        stage.removeEventListener('mousedown', onMouseDown);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        stage.removeEventListener('wheel', onWheel);
+        stage.removeEventListener('click', onClickCapture, true);
+        window.removeEventListener('resize', onResize);
+      };
+    }
+
     function renderBracketMatchBox(m, labelOverride = null) {
       if (m.isBye) {
         const advId = m.p1Id || m.p2Id;
@@ -3283,6 +3565,7 @@
       const allKoMatches = Object.values(tournamentMatches).filter(m => m.stage === 'knockout');
 
       if (allKoMatches.length === 0) {
+        if (bracketGestureCleanup) { bracketGestureCleanup(); bracketGestureCleanup = null; }
         container.innerHTML = `
           <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center space-y-3">
             <h3 class="text-lg font-bold text-white">Eleme Ağacı Henüz Başlatılmadı</h3>
@@ -3334,21 +3617,21 @@
       let html = '';
       if (championName) {
         html += `
-          <div class="bg-gradient-to-br from-amber-500/20 via-yellow-500/15 to-slate-900 border border-amber-400/50 rounded-2xl p-6 text-center mb-6 shadow-2xl space-y-5">
+          <div class="bg-gradient-to-br from-amber-500/20 via-yellow-500/15 to-slate-900 border border-amber-400/50 rounded-2xl p-5 sm:p-6 text-center mb-4 shadow-2xl space-y-4">
             <div>
-              <div class="text-4xl text-amber-400 mb-2"><i class="fa-solid fa-trophy"></i></div>
+              <div class="text-3xl sm:text-4xl text-amber-400 mb-2"><i class="fa-solid fa-trophy"></i></div>
               <div class="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300">${escapeHtml(championHeaderTitle)}</div>
-              <div class="text-2xl sm:text-4xl font-black text-white mt-1.5">${escapeHtml(championName)}</div>
+              <div class="text-xl sm:text-4xl font-black text-white mt-1.5">${escapeHtml(championName)}</div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl mx-auto pt-2">
-              <div class="bg-slate-800/80 border border-slate-500/50 rounded-xl p-3.5 flex flex-col items-center">
-                <span class="px-2.5 py-0.5 rounded-full bg-slate-300 text-slate-950 text-[11px] font-black uppercase mb-1.5"><i class="fa-solid fa-medal mr-1"></i> İKİNCİ</span>
-                <span class="text-base font-extrabold text-slate-100 truncate max-w-full">${escapeHtml(runnerUpName || '-')}</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl mx-auto pt-1">
+              <div class="bg-slate-800/80 border border-slate-500/50 rounded-xl p-3 flex flex-col items-center">
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-300 text-slate-950 text-[11px] font-black uppercase mb-1"><i class="fa-solid fa-medal mr-1"></i> İKİNCİ</span>
+                <span class="text-sm sm:text-base font-extrabold text-slate-100 truncate max-w-full">${escapeHtml(runnerUpName || '-')}</span>
               </div>
-              <div class="bg-orange-950/40 border border-orange-500/40 rounded-xl p-3.5 flex flex-col items-center">
-                <span class="px-2.5 py-0.5 rounded-full bg-orange-400 text-slate-950 text-[11px] font-black uppercase mb-1.5"><i class="fa-solid fa-award mr-1"></i> ÜÇÜNCÜ</span>
-                <span class="text-base font-extrabold ${thirdPlaceName ? 'text-orange-100' : 'text-slate-400 text-xs mt-1'} truncate max-w-full">
+              <div class="bg-orange-950/40 border border-orange-500/40 rounded-xl p-3 flex flex-col items-center">
+                <span class="px-2.5 py-0.5 rounded-full bg-orange-400 text-slate-950 text-[11px] font-black uppercase mb-1"><i class="fa-solid fa-award mr-1"></i> ÜÇÜNCÜ</span>
+                <span class="text-sm sm:text-base font-extrabold ${thirdPlaceName ? 'text-orange-100' : 'text-slate-400 text-xs mt-1'} truncate max-w-full">
                   ${thirdPlaceName ? escapeHtml(thirdPlaceName) : (thirdPlaceMatch ? 'Üçüncülük Maçı Bekleniyor...' : '-')}
                 </span>
               </div>
@@ -3369,11 +3652,11 @@
           if (curM.length >= 3 && nxtM.length >= 2 && curM.every(m => m.status === 'completed' && m.winnerId) && nxtM.every(m => m.status === 'pending') && isNextRoundUndrawn) {
             const nxtTitle = nxtM[0]?.roundName || 'Sonraki Tur';
             nextRoundDrawBarHtml = `
-              <div class="bg-slate-900/90 border border-amber-400/70 shadow-lg shadow-amber-950/20 rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="bg-slate-900/90 border border-amber-400/70 shadow-lg shadow-amber-950/20 rounded-2xl p-3.5 mb-3 flex flex-wrap items-center justify-between gap-2.5">
                 <div class="text-xs text-slate-300">
                   <span class="font-bold text-amber-300">${escapeHtml(curM[0]?.roundName || '')}</span> tamamlandı! Üst tura geçen <b class="text-white">${curM.length}</b> oyuncu için <b class="text-amber-200">${escapeHtml(nxtTitle)}</b> eşleşmelerini kura ile belirleyin.
                 </div>
-                <button onclick="openNextKnockoutRoundDrawModal(${rKey})" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
+                <button onclick="openNextKnockoutRoundDrawModal(${rKey})" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
                   <i class="fa-solid fa-shuffle"></i> ${escapeHtml(nxtTitle)} Kurasını Çek
                 </button>
               </div>
@@ -3403,17 +3686,12 @@
         return `<div class="w-8 shrink-0 flex flex-col">${cells}</div>`;
       };
 
-      html += `
-        <div class="bg-slate-950/60 border border-slate-800/80 rounded-2xl p-4 sm:p-6 overflow-x-auto">
-          <div class="flex items-stretch min-w-max mx-auto">
-      `;
-
-      roundKeys.forEach((rKey, idx) => {
+      const innerBracketHtml = roundKeys.map((rKey, idx) => {
         const rMatches = roundsMap[rKey].sort((a, b) => (a.matchIndex || 0) - (b.matchIndex || 0));
         const isFinalCol = rKey === lastRoundKey;
         const colWidth = isFinalCol ? 'w-[285px]' : 'w-[250px]';
 
-        html += `
+        const colHtml = `
           <div class="${colWidth} shrink-0 flex flex-col">
             <div class="flex-1 flex flex-col justify-around gap-4 py-2">
               ${rMatches.map(m => `
@@ -3433,15 +3711,47 @@
         if (idx < roundKeys.length - 1) {
           const nextRoundKey = roundKeys[idx + 1];
           const nextCount = roundsMap[nextRoundKey].length;
-          html += connectorCol(nextCount, nextRoundKey === lastRoundKey);
+          return colHtml + connectorCol(nextCount, nextRoundKey === lastRoundKey);
         }
-      });
+        return colHtml;
+      }).join('');
 
       html += `
+        <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl">
+          <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2">
+            <div class="text-[10px] sm:text-xs text-slate-400 flex items-center gap-1.5 truncate">
+              <i class="fa-solid fa-hand-pointer text-amber-400 shrink-0"></i>
+              <span class="truncate">İki parmakla yakınlaştır/uzaklaştır • Sürükleyerek gez</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="bracketZoomBy(0.82)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-black flex items-center justify-center" title="Uzaklaştır">
+                <i class="fa-solid fa-minus text-[10px]"></i>
+              </button>
+              <span id="bracket-zoom-pct" class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono font-bold text-amber-300 min-w-[40px] text-center tabular-nums">100%</span>
+              <button onclick="bracketZoomBy(1.22)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-black flex items-center justify-center" title="Yakınlaştır">
+                <i class="fa-solid fa-plus text-[10px]"></i>
+              </button>
+              <button onclick="bracketResetFit()" class="px-2 h-7 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 border border-amber-500/40 text-[10px] font-extrabold flex items-center gap-1" title="Ekrana Sığdır">
+                <i class="fa-solid fa-maximize text-[9px]"></i> Sığdır
+              </button>
+            </div>
+          </div>
+
+          <div id="bracket-stage" class="bracket-stage w-full h-[68dvh] min-h-[400px] max-h-[760px] bg-slate-950/60">
+            <div id="bracket-transform-layer" class="bracket-transform-layer p-3">
+              <div class="flex items-stretch">
+                ${innerBracketHtml}
+              </div>
+            </div>
           </div>
         </div>
       `;
+
       container.innerHTML = html;
+      setupBracketTouchAndMouseInteractions();
+      requestAnimationFrame(() => {
+        fitBracketToStage(false);
+      });
     }
 
     window.updatePlayerDraftText = function(val) {
@@ -3452,13 +3762,13 @@
       const container = document.getElementById('tab-content-admin');
       if (currentRole !== 'admin') {
         container.innerHTML = `
-          <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center">
-            <div class="w-14 h-14 rounded-2xl bg-purple-600/20 text-purple-400 flex items-center justify-center text-2xl mx-auto mb-3">
+          <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-purple-600/20 text-purple-400 flex items-center justify-center text-xl mx-auto mb-2.5">
               <i class="fa-solid fa-lock"></i>
             </div>
-            <h3 class="text-lg font-bold text-white">Yönetici Girişi Gerekli</h3>
-            <p class="text-slate-400 text-sm mt-1 mb-4">Oyuncu eklemek, kura çekmek ve turnuva ayarlarını değiştirmek için Yönetici PIN kodunuzla giriş yapın.</p>
-            <button onclick="openRoleSwitchModal()" class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold">Yönetici Girişi Yap</button>
+            <h3 class="text-base font-bold text-white">Yönetici Girişi Gerekli</h3>
+            <p class="text-slate-400 text-xs mt-1 mb-4">Oyuncu eklemek, kura çekmek ve turnuva ayarlarını değiştirmek için Yönetici PIN kodunuzla giriş yapın.</p>
+            <button onclick="openRoleSwitchModal()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold">Yönetici Girişi Yap</button>
           </div>`;
         return;
       }
@@ -3483,41 +3793,41 @@
       const koDrawMode = t.settings?.knockoutDrawMode || 'fixed';
 
       container.innerHTML = `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <h3 class="font-extrabold text-white flex items-center gap-2">
-              <i class="fa-solid fa-users text-blue-400"></i> Oyuncular (${players.length})
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3">
+            <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-users text-blue-400 text-xs"></i> Oyuncular (${players.length})
             </h3>
             <div class="space-y-2">
-              <textarea id="bulk-players-input" rows="3" oninput="updatePlayerDraftText(this.value)" placeholder="Her satıra bir oyuncu ismi yazın veya yapıştırın...&#10;Ahmet Yılmaz&#10;Ayşe Kaya"
-                class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white outline-none focus:border-blue-500">${escapeHtml(playerDraftText)}</textarea>
-              <button onclick="addBulkPlayers()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">
-                <i class="fa-solid fa-plus mr-1"></i> Oyuncuları Ekle
+              <textarea id="bulk-players-input" rows="2" oninput="updatePlayerDraftText(this.value)" placeholder="Her satıra bir oyuncu ismi yazın veya yapıştırın...&#10;Ahmet Yılmaz&#10;Ayşe Kaya"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg sm:rounded-xl p-2 sm:p-2.5 text-xs text-white outline-none focus:border-blue-500">${escapeHtml(playerDraftText)}</textarea>
+              <button onclick="addBulkPlayers()" class="w-full py-2 rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold">
+                <i class="fa-solid fa-plus mr-1 text-[10px]"></i> Oyuncuları Ekle
               </button>
             </div>
 
-            <div class="max-h-72 overflow-y-auto space-y-1.5 pr-1">
-              ${players.length === 0 ? `<div class="text-center py-6 text-slate-500 text-xs">Henüz oyuncu eklenmedi.</div>` : players.map((p, i) => `
-                <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-sm">
-                  <span class="font-medium text-slate-200"><span class="text-slate-500 mr-2">${i + 1}.</span>${escapeHtml(p.name)}</span>
-                  <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-2" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
+            <div class="max-h-56 sm:max-h-64 overflow-y-auto space-y-1 pr-1">
+              ${players.length === 0 ? `<div class="text-center py-4 text-slate-500 text-[11px]">Henüz oyuncu eklenmedi.</div>` : players.map((p, i) => `
+                <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs">
+                  <span class="font-medium text-slate-200 truncate pr-2"><span class="text-slate-500 mr-1.5 text-[11px]">${i + 1}.</span>${escapeHtml(p.name)}</span>
+                  <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs shrink-0" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
               `).join('')}
             </div>
 
             ${removedPlayers.length > 0 ? `
-              <div class="pt-3 border-t border-slate-800 space-y-2">
+              <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
                 <div class="flex items-center justify-between">
-                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1">
                     <i class="fa-solid fa-user-clock"></i> Kaldırılan Oyuncular (${removedPlayers.length})
                   </h4>
                   <span class="text-[10px] text-slate-400">Kaldığı yerden devam eder</span>
                 </div>
-                <div class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                <div class="max-h-36 overflow-y-auto space-y-1 pr-1">
                   ${removedPlayers.map(rp => `
-                    <div class="flex items-center justify-between bg-amber-950/20 border border-amber-500/30 rounded-xl px-3 py-2 text-xs">
+                    <div class="flex items-center justify-between bg-amber-950/20 border border-amber-500/30 rounded-lg px-2.5 py-1.5 text-[11px]">
                       <span class="font-semibold text-amber-100 truncate pr-2">${escapeHtml(rp.name)}</span>
-                      <button onclick="restoreRemovedPlayer('${rp.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shrink-0 flex items-center gap-1 transition-colors">
+                      <button onclick="restoreRemovedPlayer('${rp.id}')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold shrink-0 flex items-center gap-1 transition-colors">
                         <i class="fa-solid fa-rotate-left"></i> Geri Al
                       </button>
                     </div>
@@ -3527,114 +3837,114 @@
             ` : ''}
           </div>
 
-          <div class="space-y-4">
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <h3 class="font-extrabold text-white flex items-center gap-2">
-                <i class="fa-solid fa-dice text-emerald-400"></i> ${t.format === 'group_knockout' ? '1. Tur Kura Ayarları & Üçgensiz Kura' : 'Eleme Kura Ayarları'}
+          <div class="space-y-3 sm:space-y-3.5">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3">
+              <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
+                <i class="fa-solid fa-dice text-emerald-400 text-xs"></i> ${t.format === 'group_knockout' ? '1. Tur Kura Ayarları & Üçgensiz Kura' : 'Eleme Kura Ayarları'}
               </h3>
               ${t.format === 'group_knockout' ? `
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
                   <div>
-                    <label class="block text-[11px] text-slate-400 mb-1">Grup Sayısı</label>
-                    <input id="adm-group-count" type="number" min="1" max="16" value="${t.settings?.groupCount || 2}" oninput="updateDrawValidationUI()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white" />
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Grup Sayısı</label>
+                    <input id="adm-group-count" type="number" min="1" max="16" value="${t.settings?.groupCount || 2}" oninput="updateDrawValidationUI()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white" />
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-400 mb-1">Çıkan (İlk N)</label>
-                    <input id="adm-advance" type="number" min="1" max="16" value="${t.settings?.advancePerGroup || 2}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white" />
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Çıkan (İlk N)</label>
+                    <input id="adm-advance" type="number" min="1" max="16" value="${t.settings?.advancePerGroup || 2}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white" />
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-400 mb-1">Kişi Başı Maç</label>
-                    <input id="adm-matches-per-player" type="number" min="1" max="30" value="${t.settings?.matchesPerPlayer || 2}" ${t.settings?.isFullLeague ? 'disabled' : ''} oninput="updateDrawValidationUI()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white disabled:opacity-40" />
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Kişi Başı Maç</label>
+                    <input id="adm-matches-per-player" type="number" min="1" max="30" value="${t.settings?.matchesPerPlayer || 2}" ${t.settings?.isFullLeague ? 'disabled' : ''} oninput="updateDrawValidationUI()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white disabled:opacity-40" />
                   </div>
                 </div>
-                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
                   <input id="adm-full-league" type="checkbox" ${t.settings?.isFullLeague ? 'checked' : ''} onchange="document.getElementById('adm-matches-per-player').disabled = this.checked; updateDrawValidationUI();" class="rounded bg-slate-950 border-slate-700 text-emerald-500" />
                   <span>Tam Lig (Gruptaki herkes herkesle 1 kez oynar)</span>
                 </label>
-                <div id="draw-validation-box" class="text-xs rounded-xl p-3 border"></div>
+                <div id="draw-validation-box" class="text-[11px] rounded-lg p-2.5 border"></div>
               ` : `
-                <div class="space-y-2">
-                  <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-700 hover:border-amber-500/50 cursor-pointer">
+                <div class="space-y-1.5">
+                  <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-950/70 border border-slate-700 hover:border-amber-500/50 cursor-pointer">
                     <input type="radio" name="adm-ko-mode" value="fixed" ${koDrawMode !== 'per_round' ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
-                    <div class="text-xs">
+                    <div class="text-[11px]">
                       <div class="font-bold text-white">Sabit Eleme Ağacı (En Baştan Belli)</div>
-                      <div class="text-[11px] text-slate-400">Tüm turların eşleşmeleri ilk kurada otomatik olarak belirlenir.</div>
+                      <div class="text-[10px] text-slate-400">Tüm turların eşleşmeleri ilk kurada otomatik olarak belirlenir.</div>
                     </div>
                   </label>
-                  <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-700 hover:border-sky-500/50 cursor-pointer">
+                  <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-950/70 border border-slate-700 hover:border-sky-500/50 cursor-pointer">
                     <input type="radio" name="adm-ko-mode" value="per_round" ${koDrawMode === 'per_round' ? 'checked' : ''} class="mt-0.5 accent-sky-500" />
-                    <div class="text-xs">
+                    <div class="text-[11px]">
                       <div class="font-bold text-white">Her Turda Yeniden Kura</div>
-                      <div class="text-[11px] text-slate-400">Her turda geçenler arasında yeniden kura çekilir (Final ve 3.lük eşleşmeleri hariç).</div>
+                      <div class="text-[10px] text-slate-400">Her turda geçenler arasında yeniden kura çekilir (Final ve 3.lük eşleşmeleri hariç).</div>
                     </div>
                   </label>
                 </div>
               `}
-              <button onclick="saveSettingsAndDraw()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
-                <i class="fa-solid fa-shuffle"></i> ${hasMatches ? 'Turnuvayı Baştan Kura Çek (Tüm Maçları Sıfırlar)' : (t.format === 'group_knockout' ? 'Kura Çek & Grupları Oluştur' : 'Kura Çek & Eşleşmeleri Oluştur')}
+              <button onclick="saveSettingsAndDraw()" class="w-full py-2.5 rounded-lg sm:rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-shuffle text-[11px]"></i> ${hasMatches ? 'Turnuvayı Baştan Kura Çek (Tüm Maçları Sıfırlar)' : (t.format === 'group_knockout' ? 'Kura Çek & Grupları Oluştur' : 'Kura Çek & Eşleşmeleri Oluştur')}
               </button>
             </div>
 
             ${t.format === 'group_knockout' && activeRound ? `
-              <div class="bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-3.5 shadow-lg">
+              <div class="bg-slate-900 border border-indigo-500/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-2.5 shadow-lg">
                 <div class="flex items-center justify-between gap-2">
-                  <h3 class="font-extrabold text-white flex items-center gap-2">
-                    <i class="fa-solid fa-code-branch text-indigo-400"></i> Tur Sonu Geçiş Kararı
+                  <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
+                    <i class="fa-solid fa-code-branch text-indigo-400 text-xs"></i> Tur Sonu Geçiş Kararı
                   </h3>
-                  <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">Aktif: ${escapeHtml(activeRound.name)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">Aktif: ${escapeHtml(activeRound.name)}</span>
                 </div>
-                <p class="text-xs text-slate-300">
-                  <b>${escapeHtml(activeRound.name)}</b> içindeki ${(activeRound.groups || []).length} gruptan ilk <b>${activeRound.settings?.advancePerGroup || 2}</b>'er kişi (toplam <b class="text-emerald-400">${qualifiedInfo.flat.length} oyuncu</b>) üst tura çıkar. Bu oyuncularla isterseniz yeni grup kurası çekin, isterseniz elemeye geçin:
+                <p class="text-[11px] text-slate-300 leading-relaxed">
+                  <b>${escapeHtml(activeRound.name)}</b> içindeki ${(activeRound.groups || []).length} gruptan ilk <b>${activeRound.settings?.advancePerGroup || 2}</b>'er kişi (toplam <b class="text-emerald-400">${qualifiedInfo.flat.length} oyuncu</b>) üst tura çıkar:
                 </p>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button onclick="openNextGroupRoundModal()" class="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow flex items-center justify-center gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button onclick="openNextGroupRoundModal()" class="py-2 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] shadow flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-layer-group"></i> Yeni Grup Turu (${activeRound.roundNumber + 1}. Tur)
                   </button>
-                  <button onclick="startKnockoutFromGroups()" class="py-3 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs sm:text-sm shadow flex items-center justify-center gap-2">
+                  <button onclick="startKnockoutFromGroups()" class="py-2 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-[11px] shadow flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-trophy"></i> Eleme Aşamasını Başlat
                   </button>
                 </div>
                 ${rounds.length > 1 ? `
-                  <button onclick="confirmRollbackLastGroupRound()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-red-950/60 hover:text-red-300 text-slate-400 text-xs font-bold border border-slate-700 transition-colors">
+                  <button onclick="confirmRollbackLastGroupRound()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-red-950/60 hover:text-red-300 text-slate-400 text-[11px] font-bold border border-slate-700 transition-colors">
                     <i class="fa-solid fa-rotate-left mr-1"></i> Son Grup Turunu (${escapeHtml(activeRound.name)}) Geri Al
                   </button>
                 ` : ''}
               </div>
             ` : ''}
 
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-2.5">
               <div class="flex items-center justify-between">
-                <h3 class="font-extrabold text-white text-sm flex items-center gap-2">
-                  <i class="fa-solid fa-shield-halved text-purple-400"></i> Turnuva Güvenlik & Erişim Bilgileri
+                <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
+                  <i class="fa-solid fa-shield-halved text-purple-400 text-xs"></i> Turnuva Güvenlik & Erişim Bilgileri
                 </h3>
               </div>
-              <div class="text-xs text-slate-400 space-y-1.5 bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400 space-y-1 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
                 <div class="flex justify-between"><span>Katılım Kodu:</span> <span class="font-mono text-emerald-400 font-bold">${t.id}</span></div>
                 <div class="flex justify-between"><span>Yönetici PIN:</span> <span class="font-mono text-purple-400 font-bold">${escapeHtml(t.adminPin || t.pin)}</span></div>
                 <div class="flex justify-between"><span>Hakem PIN:</span> <span class="font-mono text-emerald-400 font-bold">${escapeHtml(t.refereePin || t.pin)}</span></div>
                 <div class="flex justify-between"><span>Varsayılan Maç:</span> <span class="text-white">${(t.settings?.setsToWin || 2) * 2 - 1} Set / ${t.settings?.pointsToWin || 11} Sayı</span></div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button onclick="openUpdatePinsModal()" class="py-2.5 px-3 rounded-xl bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/40 text-xs font-bold flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-key"></i> PIN Kodlarını Değiştir
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <button onclick="openUpdatePinsModal()" class="py-2 px-2.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
+                  <i class="fa-solid fa-key text-[10px]"></i> PIN Kodlarını Değiştir
                 </button>
-                <button onclick="confirmRegenerateTournamentCode()" class="py-2.5 px-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-arrows-rotate"></i> Kod & Link Değiştir
+                <button onclick="confirmRegenerateTournamentCode()" class="py-2 px-2.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
+                  <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Kod & Link Değiştir
                 </button>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="bg-red-950/20 border border-red-500/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-          <div class="space-y-1">
-            <h4 class="text-sm font-extrabold text-red-400 flex items-center gap-2">
+        <div class="bg-red-950/20 border border-red-500/35 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <h4 class="text-xs font-extrabold text-red-400 flex items-center gap-1.5">
               <i class="fa-solid fa-triangle-exclamation"></i> Turnuvayı Kalıcı Olarak Sil
             </h4>
-            <p class="text-xs text-slate-400">Bu turnuvayı ve tüm maç kayıtlarını hem kendinizden hem de diğer tüm kullanıcılardan kalıcı olarak siler.</p>
+            <p class="text-[11px] text-slate-400">Bu turnuvayı ve tüm maç kayıtlarını hem kendinizden hem de diğer tüm kullanıcılardan kalıcı olarak siler.</p>
           </div>
-          <button onclick="confirmDeleteTournamentForAll()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-extrabold shadow-lg flex items-center gap-2 transition-colors shrink-0">
-            <i class="fa-solid fa-trash-can"></i> Turnuvayı Herkesten Sil
+          <button onclick="confirmDeleteTournamentForAll()" class="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold shadow-lg flex items-center gap-1.5 transition-colors shrink-0">
+            <i class="fa-solid fa-trash-can text-[11px]"></i> Turnuvayı Herkesten Sil
           </button>
         </div>
       `;
@@ -3690,7 +4000,7 @@
     function buildDrawValidationHtml(totalPlayers, gCount, k, isFull) {
       if (totalPlayers < 2) {
         return {
-          cls: 'text-xs rounded-xl p-3 border bg-slate-950/60 border-slate-800 text-slate-400',
+          cls: 'text-[11px] rounded-lg p-2.5 border bg-slate-950/60 border-slate-800 text-slate-400',
           html: 'Kura doğrulaması için en az 2 oyuncu gereklidir.'
         };
       }
@@ -3702,7 +4012,7 @@
 
       if (isFull) {
         return {
-          cls: 'text-xs rounded-xl p-3 border bg-blue-950/25 border-blue-500/30 text-blue-200',
+          cls: 'text-[11px] rounded-lg p-2.5 border bg-blue-950/25 border-blue-500/30 text-blue-200',
           html: `<i class="fa-solid fa-circle-info text-blue-400 mr-1"></i> Tam Lig aktif: <b>${effGCount}</b> grupta (${sizes.join(', ')} kişilik) herkes gruptaki herkesle 1 kez oynayacak.`
         };
       }
@@ -3710,7 +4020,7 @@
       const maxPossibleK = Math.min(...sizes) - 1;
       if (k > maxPossibleK) {
         return {
-          cls: 'text-xs rounded-xl p-3 border bg-red-950/30 border-red-500/40 text-red-200',
+          cls: 'text-[11px] rounded-lg p-2.5 border bg-red-950/30 border-red-500/40 text-red-200',
           html: `<i class="fa-solid fa-triangle-exclamation text-red-400 mr-1"></i> En küçük grupta <b>${Math.min(...sizes)}</b> oyuncu var; kişi başı en fazla <b>${Math.max(1, maxPossibleK)}</b> maç yapılabilir.`
         };
       }
@@ -3721,13 +4031,13 @@
 
       if (canGuaranteeTriangleFree) {
         return {
-          cls: 'text-xs rounded-xl p-3 border bg-emerald-950/25 border-emerald-500/35 text-emerald-200',
+          cls: 'text-[11px] rounded-lg p-2.5 border bg-emerald-950/25 border-emerald-500/35 text-emerald-200',
           html: `<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> <b>Üçgensiz Kura Garantili (0 Çakışma Riski):</b> ${effGCount} grupta (${sizes.join(', ')} kişilik) herkes tam <b>${k}</b> maç oynayacak.`
         };
       }
 
       return {
-        cls: 'text-xs rounded-xl p-3 border bg-amber-950/25 border-amber-500/35 text-amber-200',
+        cls: 'text-[11px] rounded-lg p-2.5 border bg-amber-950/25 border-amber-500/35 text-amber-200',
         html: `<i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> <b>Akıllı Optimizasyon Aktif:</b> ${effGCount} grupta (${sizes.join(', ')} kişilik) kişi başı ~${k} maç için minimum üçgen riskli eşleştirme uygulanacak.`
       };
     }
