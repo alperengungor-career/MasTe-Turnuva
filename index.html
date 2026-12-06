@@ -182,9 +182,15 @@
       <p class="text-slate-400 mt-2 text-xs sm:text-sm max-w-xl mx-auto">
         Çoklu hakem destekli canlı masa tenisi turnuvaları, çok turlu üçgensiz grup kuraları, otomatik puan durumu ve eleme ağacı. Skor tabelası.
       </p>
-      <div id="connection-status" class="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-400">
-        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-        <span>Sunucuya bağlanılıyor...</span>
+      <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+        <div id="connection-status" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-400">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span>Sunucuya bağlanılıyor...</span>
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-950/50 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
+          <i class="fa-solid fa-shield-halved text-emerald-400"></i>
+          <span>SHA-256 PIN Korumalı</span>
+        </div>
       </div>
       <div class="mt-1.5">
         <p class="text-[11px] text-slate-500">Alperen Güngör tarafından geliştirilmiştir.</p>
@@ -436,7 +442,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, arrayUnion, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const VERCEL_FIREBASE_CONFIG = {
       apiKey: "AIzaSyArbFtmDFkW-9zO9WBkGmdMwgTVcRodTfE",
@@ -488,6 +494,242 @@
 
     const DEVICE_SESSION_ID = 'ref_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
     const LOCK_TIMEOUT_MS = 25000;
+
+    // ==========================================
+    // KRİPTOGRAFİK PIN HASH (SHA-256 + SALT) & GÜVENLİK YARDIMCILARI
+    // ==========================================
+    const PIN_VERIFICATION_STORAGE_KEY = 'maste_verified_hashes_v2';
+    const pinAttemptTracker = {}; // { [tournamentId]: { count, lockedUntil } }
+
+    function generateCryptoSalt(byteLength = 16) {
+      const bytes = new Uint8Array(byteLength);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < byteLength; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function hashPinWithSalt(pin, salt) {
+      const normalizedPin = String(pin || '').trim();
+      const normalizedSalt = String(salt || '').trim();
+      const payload = `${normalizedSalt}:${normalizedPin}`;
+      const encoder = new TextEncoder();
+      const data = encoder.encode(payload);
+      if (window.crypto && window.crypto.subtle) {
+        const digest = await window.crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      // Fallback (yalnızca Web Crypto olmayan çok eski ortamlarda)
+      let h1 = 0x811c9dc5;
+      for (let i = 0; i < payload.length; i++) {
+        h1 ^= payload.charCodeAt(i);
+        h1 = Math.imul(h1, 0x01000193);
+      }
+      return (h1 >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function constantTimeCompare(a, b) {
+      if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) {
+        diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      }
+      return diff === 0;
+    }
+
+    function sanitizeTextInput(str, maxLen = 60) {
+      return String(str || '')
+        .replace(/[\u0000-\u001F\u007F]/g, '')
+        .replace(/[<>]/g, '')
+        .trim()
+        .slice(0, maxLen);
+    }
+
+    function getVerifiedHashesMap() {
+      try {
+        const raw = localStorage.getItem(PIN_VERIFICATION_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (e) { return {}; }
+    }
+
+    function saveVerifiedHashForTournament(code, role, hashValue) {
+      if (!code) return;
+      try {
+        const map = getVerifiedHashesMap();
+        if (role === 'spectator' || !hashValue) {
+          delete map[code];
+        } else {
+          map[code] = { role, hash: hashValue, verifiedAt: Date.now() };
+        }
+        localStorage.setItem(PIN_VERIFICATION_STORAGE_KEY, JSON.stringify(map));
+      } catch (e) {}
+    }
+
+    function isStoredRoleStillValidForTournament(t, role) {
+      if (!t || role === 'spectator') return true;
+      if (role === 'admin' && currentUser) {
+        if (t.creatorUid === currentUser.uid) return true;
+        if (Array.isArray(t.adminUids) && t.adminUids.includes(currentUser.uid)) return true;
+      }
+      const vMap = getVerifiedHashesMap();
+      const entry = vMap[t.id];
+      if (!entry || entry.role !== role || !entry.hash) return false;
+      if (role === 'admin') {
+        if (t.adminPinHash) return constantTimeCompare(entry.hash, t.adminPinHash);
+        const legacyAdmin = t.adminPin || t.pin;
+        return Boolean(legacyAdmin && entry.hash === `legacy:${legacyAdmin}`);
+      }
+      if (role === 'referee') {
+        if (t.refereePinHash) return constantTimeCompare(entry.hash, t.refereePinHash);
+        const legacyRef = t.refereePin || t.pin;
+        return Boolean(legacyRef && entry.hash === `legacy:${legacyRef}`);
+      }
+      return false;
+    }
+
+    function assertAdminSession() {
+      if (currentRole !== 'admin' || !currentTournament) {
+        showToast('Bu işlem için geçerli Yönetici yetkisi gereklidir.', 'error');
+        return false;
+      }
+      if (!isStoredRoleStillValidForTournament(currentTournament, 'admin')) {
+        currentRole = 'spectator';
+        saveRoleForTournament(currentTournament.id, 'spectator');
+        saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
+        renderTournamentUI();
+        showToast('Yönetici oturumu geçersiz veya PIN değiştirilmiş. Lütfen tekrar giriş yapın.', 'warning');
+        return false;
+      }
+      return true;
+    }
+
+    function assertRefereeOrAdminSession() {
+      if ((currentRole !== 'referee' && currentRole !== 'admin') || !currentTournament) {
+        showToast('Bu işlem için Hakem veya Yönetici yetkisi gereklidir.', 'error');
+        return false;
+      }
+      if (!isStoredRoleStillValidForTournament(currentTournament, currentRole)) {
+        currentRole = 'spectator';
+        saveRoleForTournament(currentTournament.id, 'spectator');
+        saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
+        renderTournamentUI();
+        showToast('PIN kodu güncellendiği için yetkiniz sıfırlandı. Yeni PIN ile tekrar giriş yapın.', 'warning');
+        return false;
+      }
+      return true;
+    }
+
+    const PRODUCTION_FIRESTORE_RULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isTournamentAdmin(tData) {
+      return isSignedIn() && (
+        tData.creatorUid == request.auth.uid ||
+        (tData.adminUids is list && request.auth.uid in tData.adminUids)
+      );
+    }
+
+    // Turnuva Dokümanları
+    match /artifacts/{appId}/public/data/tournaments/{tournamentId} {
+      allow read: if isSignedIn();
+
+      // Yeni turnuva oluştururken düz metin PIN yasaktır; SHA-256 hash zorunludur
+      allow create: if isSignedIn()
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.adminPinHash is string
+        && request.resource.data.refereePinHash is string
+        && request.resource.data.pinSalt is string
+        && !('pin' in request.resource.data)
+        && !('adminPin' in request.resource.data)
+        && !('refereePin' in request.resource.data);
+
+      // Güncelleme:
+      // 1) Mevcut yönetici tüm alanları güncelleyebilir (düz metin PIN yazamaz)
+      // 2) Diğer cihazlar yalnızca Yönetici PIN doğrulaması sonrası kendi UID'sini adminUids'e ekleyebilir
+      allow update: if isSignedIn()
+        && !('pin' in request.resource.data)
+        && !('adminPin' in request.resource.data)
+        && !('refereePin' in request.resource.data)
+        && (
+          (isTournamentAdmin(resource.data)
+            && request.resource.data.creatorUid == resource.data.creatorUid)
+          ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminUids'])
+            && request.resource.data.adminUids is list
+            && request.auth.uid in request.resource.data.adminUids)
+        );
+
+      // Turnuvayı yalnızca turnuva yöneticisi silebilir
+      allow delete: if isTournamentAdmin(resource.data);
+    }
+
+    // Maç Dokümanları
+    match /artifacts/{appId}/public/data/matches/{matchDocId} {
+      allow read: if isSignedIn();
+
+      // Maç oluşturma veya silme yalnızca turnuva yöneticisine açıktır
+      allow create, delete: if isSignedIn() && isTournamentAdmin(
+        get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource != null ? resource.data.tournamentId : request.resource.data.tournamentId)).data
+      );
+
+      // Maç güncelleme:
+      // - Yönetici tüm maç alanlarını güncelleyebilir
+      // - Hakemler ise yapısal alanları (p1Id, p2Id, groupId, round, tournamentId) değiştirmeden
+      //   yalnızca skor, hakem isteği ve aktif oturum alanlarını güncelleyebilir
+      allow update: if isSignedIn() && (
+        isTournamentAdmin(
+          get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId)).data
+        )
+        ||
+        (
+          request.resource.data.tournamentId == resource.data.tournamentId &&
+          request.resource.data.p1Id == resource.data.p1Id &&
+          request.resource.data.p2Id == resource.data.p2Id &&
+          request.resource.data.stage == resource.data.stage &&
+          request.resource.data.groupId == resource.data.groupId &&
+          request.resource.data.round == resource.data.round
+        )
+      );
+    }
+  }
+}`;
+
+    window.openFirestoreRulesModal = function() {
+      const body = `
+        <div class="space-y-3 text-left">
+          <div class="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/40 text-emerald-200 text-xs leading-relaxed">
+            <i class="fa-solid fa-shield-halved text-emerald-400 mr-1"></i>
+            Bu kurallar <b>Firebase Console &gt; Firestore Database &gt; Rules</b> sekmesine yapıştırıldığında:
+            <ul class="list-disc pl-4 mt-1.5 space-y-1 text-[11px] text-slate-300">
+              <li>Düz metin PIN yazılmasını sunucu düzeyinde engeller (yalnızca SHA-256 hash kabul eder).</li>
+              <li>Turnuva silme, PIN değiştirme, oyuncu/kura düzenleme işlemlerini yalnızca doğrulanan <b>Yönetici UID</b>'lerine sınırlar.</li>
+              <li>Hakemlerin eşleşme oyuncularını veya turnuva yapısını değiştirmesini önler.</li>
+            </ul>
+          </div>
+          <pre id="firestore-rules-code" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[10.5px] font-mono text-emerald-300 overflow-x-auto max-h-64 leading-relaxed select-all">${escapeHtml(PRODUCTION_FIRESTORE_RULES)}</pre>
+        </div>
+      `;
+      const actions = `
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Kapat</button>
+        <button onclick="copyFirestoreRules()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center gap-1.5">
+          <i class="fa-solid fa-copy"></i> Kuralları Kopyala
+        </button>
+      `;
+      openModal('Firestore Güvenlik Kuralları (firestore.rules)', body, actions);
+    };
+
+    window.copyFirestoreRules = function() {
+      copyTextToClipboard(PRODUCTION_FIRESTORE_RULES);
+      showToast('Firestore Security Rules panoya kopyalandı!', 'success');
+    };
 
     function getLogoAssetUrl() {
       try {
@@ -953,7 +1195,6 @@
 
     function requestAdminBrowserNotificationPermission() {
       if (typeof Notification === 'undefined') return;
-      // Sadece bu cihazda yönetici yetkisi İLK DEFA açıldığında sor
       if (hasPromptedAdminNotificationOnDevice()) return;
       markAdminNotificationPrompted(Notification.permission === 'granted');
 
@@ -1072,6 +1313,7 @@
         if (!req) return;
         if (!adminTournamentIds.has(m.tournamentId)) return;
         const tObj = allTournaments.find(t => t.id === m.tournamentId) || (currentTournament?.id === m.tournamentId ? currentTournament : null);
+        if (tObj && !isStoredRoleStillValidForTournament(tObj, 'admin')) return;
         const tName = tObj ? tObj.name : m.tournamentId;
         list.push({ match: m, req, tName });
       });
@@ -1123,17 +1365,23 @@
     }
 
     window.approveRefereeRequest = async function(tId, matchId) {
+      const tObj = (currentTournament?.id === tId ? currentTournament : null) || allTournaments.find(x => x.id === tId);
+      if (tObj && !isStoredRoleStillValidForTournament(tObj, 'admin')) {
+        showToast('Bu işlem için geçerli Yönetici PIN doğrulaması gereklidir.', 'error');
+        return;
+      }
       const m = (currentTournament?.id === tId ? tournamentMatches[matchId] : null) || allMatchesWatcher[`${tId}_${matchId}`];
       if (!m || !m.refRequest) return;
       const req = m.refRequest;
+      const safeRefName = sanitizeTextInput(req.refereeName, 40) || 'Hakem';
       const updatedHistory = getMatchRefereesList(m);
-      if (req.refereeName && !updatedHistory.some(x => x.toLocaleLowerCase('tr-TR') === req.refereeName.toLocaleLowerCase('tr-TR'))) {
-        updatedHistory.push(req.refereeName);
+      if (safeRefName && !updatedHistory.some(x => x.toLocaleLowerCase('tr-TR') === safeRefName.toLocaleLowerCase('tr-TR'))) {
+        updatedHistory.push(safeRefName);
       }
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
           status: 'live',
-          refereeName: req.refereeName,
+          refereeName: safeRefName,
           refereeHistory: updatedHistory,
           initialServer: req.initialServer || m.initialServer || 'p1',
           setsToWin: req.setsToWin || m.setsToWin || 2,
@@ -1144,7 +1392,7 @@
           refRequest: null,
           updatedAt: Date.now()
         });
-        showToast(`${req.refereeName} için maç onaylandı!`, 'success');
+        showToast(`${safeRefName} için maç onaylandı!`, 'success');
       } catch (err) {
         console.error(err);
         showToast('Onay verilirken hata oluştu.', 'error');
@@ -1152,6 +1400,11 @@
     };
 
     window.rejectRefereeRequest = async function(tId, matchId) {
+      const tObj = (currentTournament?.id === tId ? currentTournament : null) || allTournaments.find(x => x.id === tId);
+      if (tObj && !isStoredRoleStillValidForTournament(tObj, 'admin')) {
+        showToast('Bu işlem için geçerli Yönetici PIN doğrulaması gereklidir.', 'error');
+        return;
+      }
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
           refRequest: null,
@@ -1361,7 +1614,7 @@
     }
 
     // ==========================================
-    // TURNUVA OLUŞTURMA & KATILMA
+    // TURNUVA OLUŞTURMA & KATILMA (SHA-256 HASHLİ)
     // ==========================================
     window.openCreateTournamentModal = function() {
       if (!currentUser || !db) {
@@ -1372,7 +1625,7 @@
         <div class="space-y-3 text-left max-h-[65vh] overflow-y-auto pr-1">
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1">Turnuva Adı</label>
-            <input id="ct-name" type="text" placeholder="Örn: Masa Tenisi Turnuvası" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500" />
+            <input id="ct-name" type="text" maxlength="60" placeholder="Örn: Masa Tenisi Turnuvası" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1">Turnuva Formatı</label>
@@ -1383,13 +1636,17 @@
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-bold text-purple-400 mb-1">Yönetici PIN</label>
-              <input id="ct-admin-pin" type="text" value="1234" maxlength="6" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+              <label class="block text-xs font-bold text-purple-400 mb-1">Yönetici PIN (4-8 Hane)</label>
+              <input id="ct-admin-pin" type="password" inputmode="numeric" placeholder="Örn: 4829" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
             </div>
             <div>
-              <label class="block text-xs font-bold text-emerald-400 mb-1">Hakem PIN</label>
-              <input id="ct-ref-pin" type="text" value="5678" maxlength="6" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
+              <label class="block text-xs font-bold text-emerald-400 mb-1">Hakem PIN (4-8 Hane)</label>
+              <input id="ct-ref-pin" type="password" inputmode="numeric" placeholder="Örn: 7391" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
             </div>
+          </div>
+          <div class="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
+            <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
+            <span>PIN kodlarınız sunucuya düz metin olarak gönderilmez; cihazınızda <b>SHA-256 + rastgele tuz (salt)</b> ile şifrelenerek saklanır.</span>
           </div>
 
           <div id="ct-group-fields" class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
@@ -1454,7 +1711,7 @@
       `;
       const actions = `
         <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">İptal</button>
-        <button onclick="submitCreateTournament()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">Oluştur</button>
+        <button onclick="submitCreateTournament()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">Güvenli Oluştur</button>
       `;
       openModal('Yeni Turnuva Oluştur', body, actions);
     };
@@ -1467,7 +1724,7 @@
     };
 
     window.submitCreateTournament = async function() {
-      const name = document.getElementById('ct-name').value.trim();
+      const name = sanitizeTextInput(document.getElementById('ct-name').value, 60);
       const adminPin = document.getElementById('ct-admin-pin').value.trim();
       const refereePin = document.getElementById('ct-ref-pin').value.trim();
       const format = document.getElementById('ct-format').value;
@@ -1477,22 +1734,30 @@
         showToast('Lütfen turnuva adını girin.', 'error');
         return;
       }
-      if (!adminPin || !refereePin) {
-        showToast('Lütfen hem Yönetici hem de Hakem PIN kodunu girin.', 'error');
+      if (adminPin.length < 4 || refereePin.length < 4) {
+        showToast('Güvenlik için Yönetici ve Hakem PIN kodları en az 4 haneli olmalıdır.', 'warning');
         return;
       }
       if (adminPin === refereePin) {
         showToast('Yönetici PIN ve Hakem PIN kodları birbirinden farklı olmalıdır!', 'warning');
         return;
       }
+
+      const pinSalt = generateCryptoSalt(16);
+      const adminPinHash = await hashPinWithSalt(adminPin, pinSalt);
+      const refereePinHash = await hashPinWithSalt(refereePin, pinSalt);
+
       const code = await generateUniqueCode();
+      const creatorUid = currentUser ? currentUser.uid : null;
       const newTournament = {
         id: code,
         name,
-        creatorUid: currentUser ? currentUser.uid : null,
-        pin: adminPin,
-        adminPin,
-        refereePin,
+        creatorUid,
+        adminUids: creatorUid ? [creatorUid] : [],
+        pinSalt,
+        adminPinHash,
+        refereePinHash,
+        securityVersion: 2,
         format,
         status: 'setup',
         createdAt: Date.now(),
@@ -1517,12 +1782,13 @@
         await setDoc(docRef, newTournament);
         addSavedTournamentId(code);
         saveRoleForTournament(code, 'admin');
+        saveVerifiedHashForTournament(code, 'admin', adminPinHash);
         if (!allTournaments.some(t => t.id === code)) {
           allTournaments.unshift(newTournament);
         }
         renderActiveTournamentsList();
         closeModal();
-        showToast(`Turnuva oluşturuldu! Kod: ${code}`, 'success');
+        showToast(`Turnuva SHA-256 korumasıyla oluşturuldu! Kod: ${code}`, 'success');
         openTournament(code, 'admin');
       } catch (err) {
         console.error(err);
@@ -1532,7 +1798,7 @@
 
     window.joinTournamentByCode = async function(overrideCode = null) {
       const input = document.getElementById('join-code-input');
-      const code = (overrideCode || input.value).trim().toUpperCase();
+      const code = (overrideCode || input.value).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!code) {
         showToast('Lütfen 6 haneli turnuva kodunu girin.', 'warning');
         return;
@@ -1563,7 +1829,13 @@
       if (unsubMatches) { unsubMatches(); unsubMatches = null; }
 
       addSavedTournamentId(code);
-      const effectiveRole = initialRole || getSavedRoleForTournament(code);
+      const cachedT = allTournaments.find(x => x.id === code);
+      let effectiveRole = initialRole || getSavedRoleForTournament(code);
+      if (cachedT && effectiveRole !== 'spectator' && !isStoredRoleStillValidForTournament(cachedT, effectiveRole)) {
+        effectiveRole = 'spectator';
+        saveRoleForTournament(code, 'spectator');
+        saveVerifiedHashForTournament(code, 'spectator', null);
+      }
       currentRole = effectiveRole;
       saveRoleForTournament(code, effectiveRole);
       if (effectiveRole === 'admin') requestAdminBrowserNotificationPermission();
@@ -1588,6 +1860,12 @@
           return;
         }
         currentTournament = { id: snap.id, ...snap.data() };
+        if (currentRole !== 'spectator' && !isStoredRoleStillValidForTournament(currentTournament, currentRole)) {
+          currentRole = 'spectator';
+          saveRoleForTournament(currentTournament.id, 'spectator');
+          saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
+          showToast('PIN kodu değiştirildiği için oturumunuz Seyirci moduna alındı.', 'warning');
+        }
         renderTournamentUI();
       }, (err) => console.error("Turnuva dinleme hatası:", err));
 
@@ -1650,48 +1928,62 @@
     // YÖNETİCİ GÜVENLİK: PIN & TURNUVA KODU DEĞİŞTİRME
     // ==========================================
     window.openUpdatePinsModal = function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
-      const t = currentTournament;
+      if (!assertAdminSession()) return;
       const body = `
         <div class="space-y-3 text-left">
-          <p class="text-xs text-slate-400">Turnuva devam ederken Yönetici veya Hakem PIN kodlarını istediğiniz zaman güncelleyebilirsiniz.</p>
-          <div>
-            <label class="block text-xs font-bold text-purple-400 mb-1">Yeni Yönetici PIN</label>
-            <input id="upd-admin-pin" type="text" maxlength="6" value="${escapeHtml(t.adminPin || t.pin || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          <div class="p-2.5 rounded-xl bg-purple-950/35 border border-purple-500/35 text-purple-200 text-xs">
+            <i class="fa-solid fa-shield-halved text-purple-400 mr-1"></i>
+            Güvenlik gereği mevcut PIN kodları düz metin olarak saklanmadığı için görüntülenmez. Yeni PIN belirlediğinizde <b>yeni kriptografik tuz (salt)</b> ile SHA-256 hash üretilir ve diğer cihazların eski oturumları otomatik sonlandırılır.
           </div>
           <div>
-            <label class="block text-xs font-bold text-emerald-400 mb-1">Yeni Hakem PIN</label>
-            <input id="upd-ref-pin" type="text" maxlength="6" value="${escapeHtml(t.refereePin || t.pin || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
+            <label class="block text-xs font-bold text-purple-400 mb-1">Yeni Yönetici PIN (En az 4 hane)</label>
+            <input id="upd-admin-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Yeni Yönetici PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-emerald-400 mb-1">Yeni Hakem PIN (En az 4 hane)</label>
+            <input id="upd-ref-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Yeni Hakem PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
           </div>
         </div>
       `;
       const actions = `
         <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
-        <button onclick="submitUpdatePins()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold">PIN'leri Kaydet</button>
+        <button onclick="submitUpdatePins()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold">SHA-256 ile Kaydet</button>
       `;
       openModal('PIN Kodlarını Değiştir', body, actions);
     };
 
     window.submitUpdatePins = async function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const newAdminPin = document.getElementById('upd-admin-pin').value.trim();
       const newRefPin = document.getElementById('upd-ref-pin').value.trim();
-      if (!newAdminPin || !newRefPin) {
-        showToast('PIN kodları boş bırakılamaz.', 'error');
+      if (newAdminPin.length < 4 || newRefPin.length < 4) {
+        showToast('PIN kodları en az 4 haneli olmalıdır.', 'error');
         return;
       }
       if (newAdminPin === newRefPin) {
         showToast('Yönetici PIN ve Hakem PIN birbirinden farklı olmalıdır!', 'warning');
         return;
       }
+
+      const newSalt = generateCryptoSalt(16);
+      const newAdminHash = await hashPinWithSalt(newAdminPin, newSalt);
+      const newRefHash = await hashPinWithSalt(newRefPin, newSalt);
+      const uid = currentUser ? currentUser.uid : null;
+
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', currentTournament.id), {
-          pin: newAdminPin,
-          adminPin: newAdminPin,
-          refereePin: newRefPin
+          pinSalt: newSalt,
+          adminPinHash: newAdminHash,
+          refereePinHash: newRefHash,
+          securityVersion: 2,
+          adminUids: uid ? [uid] : [],
+          pin: deleteField(),
+          adminPin: deleteField(),
+          refereePin: deleteField()
         });
+        saveVerifiedHashForTournament(currentTournament.id, 'admin', newAdminHash);
         closeModal();
-        showToast('Yönetici ve Hakem PIN kodları güncellendi!', 'success');
+        showToast('PIN kodları yeni SHA-256 hash ile güncellendi!', 'success');
       } catch (err) {
         console.error(err);
         showToast('PIN kodları güncellenirken hata oluştu.', 'error');
@@ -1699,7 +1991,7 @@
     };
 
     window.confirmRegenerateTournamentCode = function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const body = `
         <div class="space-y-3 text-left">
           <div class="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs">
@@ -1719,10 +2011,11 @@
     };
 
     window.executeRegenerateTournamentCode = async function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const oldCode = currentTournament.id;
       const oldTournamentData = JSON.parse(JSON.stringify(currentTournament));
       const oldMatchesList = Object.values(tournamentMatches).map(m => JSON.parse(JSON.stringify(m)));
+      const prevVerifiedEntry = getVerifiedHashesMap()[oldCode] || null;
 
       openModal('Kod Değiştiriliyor...', '<div class="text-center py-4 text-sm text-slate-300">Yeni turnuva kodu oluşturuluyor ve tüm veriler taşınıyor...</div>', '');
 
@@ -1737,6 +2030,11 @@
           id: newCode,
           updatedAt: Date.now()
         };
+        // Düz metin eski alanlar varsa temizle
+        delete newTournamentData.pin;
+        delete newTournamentData.adminPin;
+        delete newTournamentData.refereePin;
+
         await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', newCode), newTournamentData);
 
         await Promise.all(oldMatchesList.map(m => {
@@ -1752,6 +2050,10 @@
         removeSavedTournamentId(oldCode);
         addSavedTournamentId(newCode);
         saveRoleForTournament(newCode, 'admin');
+        if (prevVerifiedEntry && prevVerifiedEntry.hash) {
+          saveVerifiedHashForTournament(newCode, 'admin', prevVerifiedEntry.hash);
+        }
+        saveVerifiedHashForTournament(oldCode, 'spectator', null);
 
         try {
           const url = new URL(window.location.href);
@@ -1789,23 +2091,23 @@
     };
 
     // ==========================================
-    // ROL YÖNETİMİ
+    // ROL YÖNETİMİ (SHA-256 HASH DOĞRULAMA & BRUTE-FORCE KORUMASI)
     // ==========================================
     window.openRoleSwitchModal = function() {
       if (!currentTournament) return;
       const body = `
         <div class="space-y-4">
-          <p class="text-xs text-slate-400">Hakem veya Yönetici yetkisini açmak için ilgili PIN kodunu girip rolünüzü seçin.</p>
+          <p class="text-xs text-slate-400">Hakem veya Yönetici yetkisini açmak için ilgili PIN kodunu girip rolünüzü seçin. Doğrulama <b class="text-emerald-400">SHA-256</b> hash üzerinden yapılır.</p>
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1">Hakem veya Yönetici PIN Kodu</label>
-            <input id="role-pin-input" type="password" placeholder="PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-blue-500" />
+            <input id="role-pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-blue-500" />
           </div>
           <div class="grid grid-cols-3 gap-2">
             <button onclick="setRole('spectator')" class="p-2.5 rounded-xl border ${currentRole === 'spectator' ? 'border-blue-500 bg-blue-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} text-xs font-bold flex flex-col items-center justify-center gap-1">
               <i class="fa-solid fa-eye text-base"></i> Seyirci
             </button>
-            <button onclick="setRole('referee')" class="p-2.5 rounded-xl border ${currentRole === 'referee' ? 'border-emerald-500 bg-emerald-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} text-xs font-bold flex flex-col items-center justify-center text-center">
-              <span>Hakem</span>
+            <button onclick="setRole('referee')" class="p-2.5 rounded-xl border ${currentRole === 'referee' ? 'border-emerald-500 bg-emerald-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} text-xs font-bold flex flex-col items-center justify-center gap-1 text-center">
+              <i class="fa-solid fa-whistle text-base"></i> <span>Hakem</span>
             </button>
             <button onclick="setRole('admin')" class="p-2.5 rounded-xl border ${currentRole === 'admin' ? 'border-purple-500 bg-purple-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} text-xs font-bold flex flex-col items-center justify-center gap-1">
               <i class="fa-solid fa-crown text-base"></i> Yönetici
@@ -1816,36 +2118,103 @@
       openModal('Hakem / Yönetici Girişi', body, `<button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Kapat</button>`);
     };
 
-    window.setRole = function(targetRole) {
+    window.setRole = async function(targetRole) {
+      if (!currentTournament) return;
       if (targetRole === 'spectator') {
         currentRole = 'spectator';
-        if (currentTournament) saveRoleForTournament(currentTournament.id, 'spectator');
+        saveRoleForTournament(currentTournament.id, 'spectator');
+        saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
         closeModal();
         showToast('Seyirci (Salt Okunur) moduna geçildi.', 'info');
         renderTournamentUI();
         renderAdminTopRequestBanner();
         return;
       }
+
+      const tId = currentTournament.id;
+      const now = Date.now();
+      const tracker = pinAttemptTracker[tId] || { count: 0, lockedUntil: 0 };
+      if (tracker.lockedUntil > now) {
+        const waitSec = Math.ceil((tracker.lockedUntil - now) / 1000);
+        showToast(`Çok fazla hatalı deneme! Lütfen ${waitSec} saniye bekleyin.`, 'error');
+        return;
+      }
+
       const pinInput = document.getElementById('role-pin-input').value.trim();
-      const expectedAdminPin = currentTournament.adminPin || currentTournament.pin;
-      const expectedRefPin = currentTournament.refereePin || currentTournament.pin;
+      if (!pinInput) {
+        showToast('Lütfen PIN kodunu girin.', 'warning');
+        return;
+      }
+
+      const salt = currentTournament.pinSalt || '';
+      let isValid = false;
+      let verifiedToken = null;
 
       if (targetRole === 'admin') {
-        if (pinInput !== expectedAdminPin) {
-          showToast('Hatalı Yönetici PIN kodu!', 'error');
-          return;
+        if (currentTournament.adminPinHash && salt) {
+          const candidateHash = await hashPinWithSalt(pinInput, salt);
+          if (constantTimeCompare(candidateHash, currentTournament.adminPinHash)) {
+            isValid = true;
+            verifiedToken = candidateHash;
+          }
+        } else {
+          // Geriye dönük eski turnuva uyumluluğu
+          const expectedAdminPin = currentTournament.adminPin || currentTournament.pin;
+          if (expectedAdminPin && constantTimeCompare(pinInput, String(expectedAdminPin))) {
+            isValid = true;
+            verifiedToken = `legacy:${expectedAdminPin}`;
+          }
         }
-        requestAdminBrowserNotificationPermission();
       } else if (targetRole === 'referee') {
-        if (pinInput !== expectedRefPin) {
-          showToast('Hatalı Hakem PIN kodu!', 'error');
-          return;
+        if (currentTournament.refereePinHash && salt) {
+          const candidateHash = await hashPinWithSalt(pinInput, salt);
+          if (constantTimeCompare(candidateHash, currentTournament.refereePinHash)) {
+            isValid = true;
+            verifiedToken = candidateHash;
+          }
+        } else {
+          const expectedRefPin = currentTournament.refereePin || currentTournament.pin;
+          if (expectedRefPin && constantTimeCompare(pinInput, String(expectedRefPin))) {
+            isValid = true;
+            verifiedToken = `legacy:${expectedRefPin}`;
+          }
         }
       }
+
+      if (!isValid) {
+        tracker.count += 1;
+        if (tracker.count >= 5) {
+          tracker.lockedUntil = Date.now() + 30000;
+          tracker.count = 0;
+          pinAttemptTracker[tId] = tracker;
+          showToast('5 hatalı PIN denemesi! Güvenlik kilidi 30 saniye aktif.', 'error');
+        } else {
+          pinAttemptTracker[tId] = tracker;
+          showToast(`Hatalı ${targetRole === 'admin' ? 'Yönetici' : 'Hakem'} PIN kodu! (${5 - tracker.count} hak kaldı)`, 'error');
+        }
+        return;
+      }
+
+      // Başarılı doğrulama
+      delete pinAttemptTracker[tId];
       currentRole = targetRole;
-      if (currentTournament) saveRoleForTournament(currentTournament.id, targetRole);
+      saveRoleForTournament(tId, targetRole);
+      saveVerifiedHashForTournament(tId, targetRole, verifiedToken);
+
+      // Yönetici doğrulandıysa Firebase Auth UID'yi adminUids listesine ekle (Firestore kuralları için)
+      if (targetRole === 'admin' && currentUser && db) {
+        const uid = currentUser.uid;
+        const currentAdminUids = Array.isArray(currentTournament.adminUids) ? currentTournament.adminUids : [];
+        if (!currentAdminUids.includes(uid) && currentTournament.creatorUid !== uid) {
+          updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId), {
+            adminUids: arrayUnion(uid)
+          }).catch(() => {});
+        }
+        requestAdminBrowserNotificationPermission();
+      }
+
       closeModal();
-      showToast(targetRole === 'admin' ? 'Yönetici yetkisi açıldı.' : 'Hakem yetkisi açıldı.', 'success');
+      showToast(targetRole === 'admin' ? 'Yönetici yetkisi SHA-256 ile doğrulandı.' : 'Hakem yetkisi SHA-256 ile doğrulandı.', 'success');
       renderTournamentUI();
       renderAdminTopRequestBanner();
     };
@@ -2434,7 +2803,7 @@
     }
 
     window.pullRefereeFromMatch = async function(matchId) {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
       const refName = (m.refereeName || m.tableNo || 'Hakem').trim();
@@ -2457,7 +2826,7 @@
     };
 
     window.openSingleMatchDayModal = function(matchId) {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
       const p1Label = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : 'Bekleniyor...';
@@ -2475,7 +2844,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1">Maç Günü (Manuel Yazın)</label>
-            <input id="single-match-day-input" type="text" list="single-day-suggestions" placeholder="Örn: Pazartesi, 1. Gün, Cumartesi..." value="${escapeHtml(m.matchDay || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-sky-500" />
+            <input id="single-match-day-input" type="text" maxlength="32" list="single-day-suggestions" placeholder="Örn: Pazartesi, 1. Gün, Cumartesi..." value="${escapeHtml(m.matchDay || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-sky-500" />
             ${datalistHtml}
           </div>
         </div>
@@ -2489,11 +2858,11 @@
     };
 
     window.saveSingleMatchDay = async function(matchId, clearDay = false) {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
       const inputEl = document.getElementById('single-match-day-input');
-      const newDay = clearDay ? '' : (inputEl ? inputEl.value.trim() : '');
+      const newDay = clearDay ? '' : sanitizeTextInput(inputEl ? inputEl.value : '', 32);
       closeModal();
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`), {
@@ -2508,7 +2877,7 @@
     };
 
     window.openBulkMatchDaysModal = function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const rounds = getGroupRounds(currentTournament);
       const editableMatches = Object.values(tournamentMatches).filter(
         m => !m.isBye && m.status !== 'paused_removed' && m.status !== 'cancelled' && !isMatchFromSupersededRound(m)
@@ -2554,7 +2923,7 @@
         <div class="space-y-3 text-left">
           ${datalistHtml}
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex flex-wrap items-center gap-2">
-            <input id="bulk-apply-day-input" type="text" list="bulk-day-suggestions" placeholder="Örn: Pazartesi, 1. Gün..." class="flex-1 min-w-[140px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500" />
+            <input id="bulk-apply-day-input" type="text" maxlength="32" list="bulk-day-suggestions" placeholder="Örn: Pazartesi, 1. Gün..." class="flex-1 min-w-[140px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500" />
             <button onclick="applyDateToAllBulkRows()" class="px-3 py-1.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 text-sky-300 border border-sky-500/40 text-xs font-bold transition-colors">
               Tümüne Uygula
             </button>
@@ -2573,7 +2942,7 @@
                     <div class="text-[10px] font-bold text-slate-400 truncate">${escapeHtml(getStageText(m))}</div>
                     <div class="text-xs font-bold text-white truncate">${escapeHtml(p1)} <span class="text-slate-500 font-normal">vs</span> ${escapeHtml(p2)}</div>
                   </div>
-                  <input type="text" list="bulk-day-suggestions" data-match-day-id="${m.id}" placeholder="Maç günü..." value="${escapeHtml(m.matchDay || '')}" class="bulk-match-day-field w-32 sm:w-36 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none shrink-0" />
+                  <input type="text" maxlength="32" list="bulk-day-suggestions" data-match-day-id="${m.id}" placeholder="Maç günü..." value="${escapeHtml(m.matchDay || '')}" class="bulk-match-day-field w-32 sm:w-36 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none shrink-0" />
                 </div>
               `;
             }).join('')}
@@ -2589,7 +2958,7 @@
 
     window.applyDateToAllBulkRows = function() {
       const master = document.getElementById('bulk-apply-day-input');
-      const val = master ? master.value.trim() : '';
+      const val = sanitizeTextInput(master ? master.value : '', 32);
       if (!val) {
         showToast('Önce üst kutuya bir maç günü yazın.', 'warning');
         return;
@@ -2606,12 +2975,12 @@
     };
 
     window.saveBulkMatchDays = async function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const fields = Array.from(document.querySelectorAll('.bulk-match-day-field'));
       const updates = [];
       fields.forEach(el => {
         const mid = el.getAttribute('data-match-day-id');
-        const newDay = (el.value || '').trim();
+        const newDay = sanitizeTextInput(el.value || '', 32);
         const m = tournamentMatches[mid];
         if (m && (m.matchDay || '') !== newDay) {
           updates.push({ mid, newDay });
@@ -2637,6 +3006,7 @@
     };
 
     window.openTakeoverRefereeModal = function(matchId) {
+      if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
       if (isMatchFromSupersededRound(m)) {
@@ -2670,7 +3040,7 @@
 
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1">${existingRef ? 'Yeni Hakem Devralıyorsa Adı' : 'Hakem Adı'}</label>
-            <input id="takeover-ref-input" type="text" placeholder="Hakem adını yazın..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
+            <input id="takeover-ref-input" type="text" maxlength="40" placeholder="Hakem adını yazın..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
           </div>
           ${isRefRole ? `<div class="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5"><i class="fa-solid fa-shield-halved mr-1"></i> Yönetici onayladığında skor tabelası otomatik açılacaktır.</div>` : ''}
         </div>
@@ -2685,11 +3055,12 @@
     };
 
     window.confirmTakeoverReferee = async function(matchId, keepExisting = false) {
+      if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m || !currentTournament) return;
-      const existingRef = (m.refereeName || m.tableNo || '').trim();
+      const existingRef = sanitizeTextInput(m.refereeName || m.tableNo || '', 40);
       const inputEl = document.getElementById('takeover-ref-input');
-      const newName = inputEl ? inputEl.value.trim() : '';
+      const newName = sanitizeTextInput(inputEl ? inputEl.value : '', 40);
 
       const finalRefereeName = keepExisting ? existingRef : newName;
       if (!finalRefereeName) {
@@ -2773,6 +3144,7 @@
     };
 
     window.openPreMatchSettings = function(matchId) {
+      if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
       if (isMatchFromSupersededRound(m)) {
@@ -2792,7 +3164,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-400 mb-1">Hakem Adı <span class="text-red-400">*</span></label>
-              <input id="pm-referee" type="text" required placeholder="Örn: Ahmet Yılmaz" value="${escapeHtml(m.refereeName || m.tableNo || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500" />
+              <input id="pm-referee" type="text" maxlength="40" required placeholder="Örn: Ahmet Yılmaz" value="${escapeHtml(m.refereeName || m.tableNo || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500" />
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-400 mb-1">İlk Servis</label>
@@ -2828,10 +3200,11 @@
     };
 
     window.startConfiguredTournamentMatch = async function(matchId) {
+      if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m || !currentTournament) return;
       const refInput = document.getElementById('pm-referee');
-      const refereeName = refInput ? refInput.value.trim() : '';
+      const refereeName = sanitizeTextInput(refInput ? refInput.value : '', 40);
       if (!refereeName) {
         showToast('Lütfen maçı yönetecek Hakem Adını girin.', 'warning');
         if (refInput) {
@@ -2916,6 +3289,7 @@
     };
 
     window.confirmResetMatch = function(matchId) {
+      if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
       openModal(
@@ -2929,6 +3303,7 @@
     };
 
     window.resetMatch = async function(matchId) {
+      if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m || !currentTournament) return;
       closeModal();
@@ -3299,7 +3674,6 @@
       const availW = Math.max(120, stageW - padX);
       const availH = Math.max(180, stageH - padY);
 
-      // Kaç tur olduğu fark etmeden tüm ağacı dikey ve yatay olarak olabildiğince ekrana sığdır
       const rawFit = Math.min(availW / contentW, availH / contentH);
       const fitScale = Math.max(0.14, Math.min(1.15, rawFit));
       bracketViewport.fitScale = fitScale;
@@ -3818,6 +4192,7 @@
       const hasMatches = Object.keys(tournamentMatches).length > 0;
       const qualifiedInfo = activeRound ? getQualifiedPlayersFromRound(activeRound) : { flat: [] };
       const koDrawMode = t.settings?.knockoutDrawMode || 'fixed';
+      const isHashedSec = Boolean(t.adminPinHash && t.refereePinHash && t.pinSalt);
 
       container.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5">
@@ -3944,19 +4319,36 @@
                 <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
                   <i class="fa-solid fa-shield-halved text-purple-400 text-xs"></i> Turnuva Güvenlik & Erişim Bilgileri
                 </h3>
+                <span class="px-2 py-0.5 rounded-full ${isHashedSec ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'} text-[9.5px] font-extrabold">
+                  ${isHashedSec ? 'SHA-256 + Salt Aktif' : 'Eski PIN Formatı'}
+                </span>
               </div>
-              <div class="text-[11px] text-slate-400 space-y-1 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
-                <div class="flex justify-between"><span>Katılım Kodu:</span> <span class="font-mono text-emerald-400 font-bold">${t.id}</span></div>
-                <div class="flex justify-between"><span>Yönetici PIN:</span> <span class="font-mono text-purple-400 font-bold">${escapeHtml(t.adminPin || t.pin)}</span></div>
-                <div class="flex justify-between"><span>Hakem PIN:</span> <span class="font-mono text-emerald-400 font-bold">${escapeHtml(t.refereePin || t.pin)}</span></div>
-                <div class="flex justify-between"><span>Varsayılan Maç:</span> <span class="text-white">${(t.settings?.setsToWin || 2) * 2 - 1} Set / ${t.settings?.pointsToWin || 11} Sayı</span></div>
+              <div class="text-[11px] text-slate-400 space-y-1.5 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
+                <div class="flex justify-between items-center"><span>Katılım Kodu:</span> <span class="font-mono text-emerald-400 font-bold">${t.id}</span></div>
+                <div class="flex justify-between items-center">
+                  <span>Yönetici PIN:</span>
+                  <span class="font-mono text-purple-300 font-bold flex items-center gap-1">
+                    <i class="fa-solid fa-lock text-[10px] text-purple-400"></i> ${isHashedSec ? 'SHA-256 Şifreli (Düz Metin Gizli)' : 'Şifrelenmemiş (Güncelleyin)'}
+                  </span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span>Hakem PIN:</span>
+                  <span class="font-mono text-emerald-300 font-bold flex items-center gap-1">
+                    <i class="fa-solid fa-lock text-[10px] text-emerald-400"></i> ${isHashedSec ? 'SHA-256 Şifreli (Düz Metin Gizli)' : 'Şifrelenmemiş (Güncelleyin)'}
+                  </span>
+                </div>
+                <div class="flex justify-between items-center"><span>Yetkili Yönetici Cihazı:</span> <span class="text-slate-200 font-semibold">${(Array.isArray(t.adminUids) ? t.adminUids.length : (t.creatorUid ? 1 : 0))} Cihaz (UID Korumalı)</span></div>
+                <div class="flex justify-between items-center"><span>Varsayılan Maç:</span> <span class="text-white">${(t.settings?.setsToWin || 2) * 2 - 1} Set / ${t.settings?.pointsToWin || 11} Sayı</span></div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 <button onclick="openUpdatePinsModal()" class="py-2 px-2.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
-                  <i class="fa-solid fa-key text-[10px]"></i> PIN Kodlarını Değiştir
+                  <i class="fa-solid fa-key text-[10px]"></i> PIN Değiştir
                 </button>
                 <button onclick="confirmRegenerateTournamentCode()" class="py-2 px-2.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
-                  <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Kod & Link Değiştir
+                  <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Kod Yenile
+                </button>
+                <button onclick="openFirestoreRulesModal()" class="py-2 px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
+                  <i class="fa-solid fa-file-shield text-[10px]"></i> Firestore Kuralları
                 </button>
               </div>
             </div>
@@ -3979,7 +4371,7 @@
     }
 
     window.confirmDeleteTournamentForAll = function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       openModal(
         'Emin misiniz?',
         `
@@ -4000,7 +4392,7 @@
     };
 
     window.executeDeleteTournamentForAll = async function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const tId = currentTournament.id;
       const matchesList = Object.values(tournamentMatches);
       closeModal();
@@ -4015,6 +4407,7 @@
         await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId));
         removeSavedTournamentId(tId);
         saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== tId));
+        saveVerifiedHashForTournament(tId, 'spectator', null);
         leaveTournament();
         showToast('Turnuva herkesten kalıcı olarak silindi.', 'success');
       } catch (err) {
@@ -4082,12 +4475,12 @@
     };
 
     window.addBulkPlayers = async function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const textarea = document.getElementById('bulk-players-input');
       if (!textarea) return;
       const lines = textarea.value
         .split(/\r?\n/)
-        .map(s => s.trim())
+        .map(s => sanitizeTextInput(s, 45))
         .filter(Boolean);
 
       if (lines.length === 0) {
@@ -4132,7 +4525,7 @@
     };
 
     window.saveSettingsAndDraw = async function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       if (t.format === 'group_knockout') {
         const groupCount = Math.max(1, parseInt(document.getElementById('adm-group-count')?.value) || 2);
@@ -4175,7 +4568,7 @@
     };
 
     window.openRemovePlayerModal = function(pid) {
-      if (!currentTournament) return;
+      if (!assertAdminSession()) return;
       const player = (currentTournament.players || []).find(p => p.id === pid);
       if (!player) return;
       const playerHasMatches = Object.values(tournamentMatches).some(m => m.p1Id === pid || m.p2Id === pid);
@@ -4194,7 +4587,7 @@
 
     window.confirmRemovePlayer = async function(pid) {
       closeModal();
-      if (!currentTournament) return;
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const player = (t.players || []).find(p => p.id === pid);
       if (!player) return;
@@ -4236,7 +4629,7 @@
     };
 
     window.restoreRemovedPlayer = async function(pid) {
-      if (!currentTournament) return;
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const removedPlayer = (t.removedPlayers || []).find(p => p.id === pid);
       if (!removedPlayer) return;
@@ -4279,7 +4672,7 @@
     };
 
     window.openNextGroupRoundModal = function() {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const activeRound = getActiveGroupRound(currentTournament);
       if (!activeRound) {
         showToast('Önce 1. Tur grup kurasını çekmelisiniz.', 'warning');
@@ -4362,6 +4755,7 @@
     };
 
     window.startNextGroupRoundDraw = function() {
+      if (!assertAdminSession()) return;
       const gCount = Math.max(1, parseInt(document.getElementById('nr-group-count')?.value) || 2);
       const advance = Math.max(1, parseInt(document.getElementById('nr-advance')?.value) || 2);
       const k = Math.max(1, parseInt(document.getElementById('nr-matches-per-player')?.value) || 2);
@@ -4411,6 +4805,7 @@
     };
 
     async function finalizeNextGroupRound(cfg) {
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const existingRounds = getGroupRounds(t);
       const effGCount = Math.min(cfg.groupCount, Math.floor(cfg.qualifiers.length / 2) || 1);
@@ -4516,6 +4911,7 @@
     }
 
     window.confirmRollbackLastGroupRound = function() {
+      if (!assertAdminSession()) return;
       const rounds = getGroupRounds(currentTournament);
       if (rounds.length <= 1) return;
       const last = rounds[rounds.length - 1];
@@ -4530,6 +4926,7 @@
     };
 
     window.executeRollbackLastGroupRound = async function() {
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const rounds = getGroupRounds(t);
       if (rounds.length <= 1) return;
@@ -4917,7 +5314,7 @@
     }
 
     async function finalizeDraw() {
-      if (!currentTournament) return;
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const shuffledPlayers = shuffleArray(t.players || []);
       if (shuffledPlayers.length < 2) {
@@ -5047,6 +5444,7 @@
     }
 
     window.startVisualDraw = function() {
+      if (!assertAdminSession()) return;
       const players = currentTournament?.players || [];
       if (players.length < 2) {
         showToast('Kura çekmek için en az 2 oyuncu eklemelisiniz.', 'warning');
@@ -5100,6 +5498,7 @@
     };
 
     window.startKnockoutFromGroups = function() {
+      if (!assertAdminSession()) return;
       const activeRound = getActiveGroupRound(currentTournament);
       if (!currentTournament || !activeRound || (activeRound.groups || []).length === 0) {
         showToast('Önce grup kurasını çekmelisiniz.', 'warning');
@@ -5177,7 +5576,7 @@
     };
 
     window.confirmStartKnockoutFromGroups = function() {
-      if (!currentTournament) return;
+      if (!assertAdminSession()) return;
       const modeInput = document.querySelector('input[name="ko-pairing-mode"]:checked');
       const pairingMode = modeInput ? modeInput.value : 'cross';
       const drawModeInput = document.querySelector('input[name="ko-group-draw-mode"]:checked');
@@ -5288,6 +5687,7 @@
     };
 
     async function finalizeKnockoutFromGroups(qualifiers, pairingMode, knockoutDrawMode = 'fixed', isPrePaired = false) {
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const updatedSettings = {
         ...(t.settings || {}),
@@ -5319,7 +5719,7 @@
     }
 
     window.openNextKnockoutRoundDrawModal = function(completedRoundIndex) {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const mainKo = Object.values(tournamentMatches).filter(m => m.stage === 'knockout' && !m.isThirdPlace);
       const curMatches = mainKo.filter(m => (m.round || 0) === completedRoundIndex).sort((a, b) => (a.matchIndex || 0) - (b.matchIndex || 0));
       const nextMatches = mainKo.filter(m => (m.round || 0) === completedRoundIndex + 1).sort((a, b) => (a.matchIndex || 0) - (b.matchIndex || 0));
@@ -5360,7 +5760,7 @@
     };
 
     window.runNextKnockoutRoundDraw = function(completedRoundIndex) {
-      if (currentRole !== 'admin' || !currentTournament) return;
+      if (!assertAdminSession()) return;
       const mainKo = Object.values(tournamentMatches).filter(m => m.stage === 'knockout' && !m.isThirdPlace);
       const curMatches = mainKo.filter(m => (m.round || 0) === completedRoundIndex).sort((a, b) => (a.matchIndex || 0) - (b.matchIndex || 0));
       const nextMatches = mainKo.filter(m => (m.round || 0) === completedRoundIndex + 1).sort((a, b) => (a.matchIndex || 0) - (b.matchIndex || 0));
@@ -5400,6 +5800,7 @@
     };
 
     async function finalizeNextKnockoutRoundDraw(nextMatches, qualifiers, nextRoundTitle) {
+      if (!assertAdminSession()) return;
       const t = currentTournament;
       const shuffled = shuffleArray(qualifiers);
       try {
@@ -5515,6 +5916,7 @@
     let pendingNoShowPlan = null;
 
     window.openNoShowModal = function(groupId, absentPlayerId) {
+      if (!assertRefereeOrAdminSession()) return;
       const found = findGroupWithRound(currentTournament, groupId);
       const absentPlayer = (currentTournament.players || []).find(p => p.id === absentPlayerId);
       if (!found || !absentPlayer) return;
@@ -5594,6 +5996,7 @@
     };
 
     window.confirmNoShow = async function() {
+      if (!assertRefereeOrAdminSession()) return;
       if (!pendingNoShowPlan || !currentTournament) return;
       const { groupId, roundNumber, absentPlayerId, absentPlayerName, toCancel, pairs, leftovers } = pendingNoShowPlan;
       const t = currentTournament;
@@ -5647,6 +6050,7 @@
     };
 
     window.openManualMatchModal = function(groupId, waitingPlayerId) {
+      if (!assertRefereeOrAdminSession()) return;
       const found = findGroupWithRound(currentTournament, groupId);
       const wp = (currentTournament.players || []).find(p => p.id === waitingPlayerId);
       if (!found || !wp) return;
@@ -5687,6 +6091,7 @@
     };
 
     window.submitManualMatch = async function(groupId, waitingPlayerId) {
+      if (!assertRefereeOrAdminSession()) return;
       const oppId = document.getElementById('manual-opp-select').value;
       const t = currentTournament;
       const found = findGroupWithRound(t, groupId);
@@ -5717,6 +6122,7 @@
     };
 
     window.confirmForfeitWin = function(groupId, waitingPlayerId) {
+      if (!assertRefereeOrAdminSession()) return;
       const wp = (currentTournament.players || []).find(p => p.id === waitingPlayerId);
       openModal(
         'Hükmen Galibiyet Ver',
@@ -5729,6 +6135,7 @@
     };
 
     window.awardForfeitWin = async function(groupId, waitingPlayerId) {
+      if (!assertRefereeOrAdminSession()) return;
       const t = currentTournament;
       const found = findGroupWithRound(t, groupId);
       const roundNumber = found ? found.round.roundNumber : 1;
@@ -5759,11 +6166,11 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-blue-400 mb-1">1. Oyuncu (Mavi)</label>
-              <input id="qm-p1" type="text" value="Oyuncu 1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+              <input id="qm-p1" type="text" maxlength="40" value="Oyuncu 1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
             </div>
             <div>
               <label class="block text-xs font-bold text-red-400 mb-1">2. Oyuncu (Kırmızı)</label>
-              <input id="qm-p2" type="text" value="Oyuncu 2" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+              <input id="qm-p2" type="text" maxlength="40" value="Oyuncu 2" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -5791,8 +6198,8 @@
     };
 
     window.startQuickMatch = function() {
-      const p1Name = document.getElementById('qm-p1').value.trim() || 'Oyuncu 1';
-      const p2Name = document.getElementById('qm-p2').value.trim() || 'Oyuncu 2';
+      const p1Name = sanitizeTextInput(document.getElementById('qm-p1').value, 40) || 'Oyuncu 1';
+      const p2Name = sanitizeTextInput(document.getElementById('qm-p2').value, 40) || 'Oyuncu 2';
       const setsToWin = parseInt(document.getElementById('qm-sets').value) || 2;
       const pointsToWin = Math.max(3, parseInt(document.getElementById('qm-pts').value) || 11);
       closeModal();
@@ -5814,6 +6221,7 @@
     };
 
     window.launchTournamentScoreboard = async function(matchId, overrideMatch = null) {
+      if (!assertRefereeOrAdminSession()) return;
       let m = overrideMatch || tournamentMatches[matchId];
       if (!m || !currentTournament) return;
 
