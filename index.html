@@ -10,10 +10,9 @@
   <meta name="apple-mobile-web-app-title" content="MasTe Turnuva & Skor Tabelası" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
-  <link id="dynamic-manifest" rel="manifest" href="./manifest.json" />
-  <!-- KENDİ LOGONUZU BURADAKİ href="" İÇİNE DE YAZABİLİRSİNİZ (Örn: href="logo.png") -->
-  <link id="app-icon-svg" rel="icon" type="image/png" href="./logo.png" />
-  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="192x192" href="./logo.png" />
+  <link id="dynamic-manifest" rel="manifest" />
+  <link id="app-icon-svg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' width='128' height='128'%3E%3Cdefs%3E%3ClinearGradient id='bgGrad' x1='0' y1='0' x2='128' y2='128' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%231d4ed8'/%3E%3Cstop offset='48%25' stop-color='%231e3a8a'/%3E%3Cstop offset='52%25' stop-color='%23991b1b'/%3E%3Cstop offset='100%25' stop-color='%23b91c1c'/%3E%3C/linearGradient%3E%3ClinearGradient id='g1' x1='24' y1='22' x2='86' y2='84' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23f97316'/%3E%3Cstop offset='55%25' stop-color='%23ef4444'/%3E%3Cstop offset='100%25' stop-color='%23be123c'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' x1='0' y1='0' x2='18' y2='24' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23f59e0b'/%3E%3Cstop offset='100%25' stop-color='%2378350f'/%3E%3C/linearGradient%3E%3ClinearGradient id='g3' x1='74' y1='36' x2='118' y2='36' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='100%25' stop-color='%2334d399' stop-opacity='0.95'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0' y='0' width='128' height='128' fill='url(%23bgGrad)'/%3E%3Cpath d='M74 26 C87 23, 98 24, 108 28' stroke='url(%23g3)' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M78 36 C91 34, 101 35, 110 38' stroke='url(%23g3)' stroke-width='2.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M74 46 C85 45, 95 46, 103 49' stroke='url(%23g3)' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3Cg transform='translate(54 62) rotate(-38)'%3E%3Cpath d='M-5.5 18 L5.5 18 L7 38 C7 40.5 5 42 2.2 42 L-2.2 42 C-5 42 -7 40.5 -7 38 Z' fill='url(%23g2)'/%3E%3Crect x='-2.2' y='21' width='4.4' height='17' rx='2' fill='%23fef3c7' fill-opacity='0.28'/%3E%3Cellipse cx='0' cy='-2' rx='23' ry='25' fill='%23fde68a'/%3E%3Cellipse cx='0' cy='-2' rx='21' ry='23' fill='url(%23g1)'/%3E%3Cpath d='M-12 -14 A15 17 0 0 1 7.5 -18' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-opacity='0.35' fill='none'/%3E%3Crect x='-9.5' y='15.5' width='19' height='4.2' rx='1.5' fill='%230f172a'/%3E%3C/g%3E%3Ccircle cx='108' cy='35' r='10.5' fill='%23ffffff'/%3E%3Ccircle cx='105' cy='32' r='2.6' fill='%23cbd5e1' fill-opacity='0.55'/%3E%3C/svg%3E" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="512x512" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter -->
@@ -151,9 +150,9 @@
   <!-- ========================================== -->
   <div id="view-home" class="flex-1 flex flex-col max-w-5xl w-full mx-auto px-4 py-6 sm:py-10">
     <header class="text-center mb-8 sm:mb-10">
-      <!-- Ana Sayfa Üst Logosu (Kendi görseliniz varsa otomatik gösterir, yoksa varsayılan ikonu gösterir) -->
+      <!-- Minimalist Modern Masa Tenisi İkonu -->
       <div class="inline-flex items-center justify-center mb-3">
-        <img id="home-custom-logo" src="logo.png" alt="MasTe Turnuva Logosu" class="hidden w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover shadow-2xl border border-slate-700/70" />
+        <svg viewBox="0 0 110 88" class="w-28 h-22 drop-shadow-[0_10px_24px_rgba(239,68,68,0.28)]" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MasTe Turnuva Logosu">
         <svg id="home-default-svg" viewBox="0 0 110 88" class="w-28 h-22 drop-shadow-[0_10px_24px_rgba(239,68,68,0.28)]" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MasTe Turnuva Logosu">
           <defs>
             <linearGradient id="blade-grad" x1="18" y1="12" x2="72" y2="66" gradientUnits="userSpaceOnUse">
@@ -497,13 +496,6 @@
     const DEVICE_SESSION_ID = 'ref_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
     const LOCK_TIMEOUT_MS = 25000;
 
-    // =========================================================================
-    // KENDİ UYGULAMA LOGONUZU BURADAN AYARLAYABİLİRSİNİZ:
-    // 1) Klasöre "logo.png" adında kare (512x512) bir görsel koyabilirsiniz VEYA
-    // 2) İnternete yüklediğiniz görselin linkini yazabilirsiniz (Örn: "https://.../logo.png")
-    // =========================================================================
-    const CUSTOM_APP_LOGO_URL = 'logo.png';
-
     function buildFullBleedLogoDataUrl(size = 512) {
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -621,67 +613,53 @@
     }
 
     function setupPwaManifestAndServiceWorker() {
-      const resolveLogoUrl = (url) => {
-        try {
-          return new URL(url || './logo.png', window.location.href).href;
-        } catch (e) {
-          return './logo.png';
-        }
-      };
-
-      const logoAbsUrl = resolveLogoUrl(CUSTOM_APP_LOGO_URL);
-
-      // MIUI / HyperOS System Launcher (Redmi Note 12 Pro vb.) büyük base64 data-URL
-      // ikonları veya blob: manifestleri işlerken IPC taşması nedeniyle çökebilir.
-      // Bu nedenle manifest içinde yalnızca kısa HTTP/HTTPS URL'si kullanılır.
-      const applySafeHttpManifest = (iconHref) => {
-        try {
-          const favLink = document.getElementById('app-icon-svg');
-          if (favLink) favLink.href = iconHref;
+      try {
+        const png192 = buildFullBleedLogoDataUrl(192);
+        const png512 = buildFullBleedLogoDataUrl(512);
+        if (png512) {
           const appleLink = document.getElementById('apple-touch-icon-link');
-          if (appleLink) appleLink.href = iconHref;
-
+          if (appleLink) appleLink.href = png512;
+        }
+        if (png192 || png512) {
+          const icons = [];
+          if (png192) icons.push({ src: png192, sizes: '192x192', type: 'image/png', purpose: 'any' });
+          if (png512) icons.push({ src: png512, sizes: '512x512', type: 'image/png', purpose: 'any' });
           const manifestObj = {
-            name: 'MasTe Turnuva',
-            short_name: 'MasTe Turnuva',
+            name: 'MasTe Turnuva & Skor Tabelası',
+            short_name: 'MasTe Turnuva & Skor Tabelası',
             start_url: window.location.href.split('#')[0],
-            scope: './',
             display: 'standalone',
-            background_color: '#020617',
+            background_color: '#1e3a8a',
             theme_color: '#0f172a',
-            icons: [
-              { src: iconHref, sizes: '192x192', type: 'image/png', purpose: 'any' },
-              { src: iconHref, sizes: '512x512', type: 'image/png', purpose: 'any' }
-            ]
+            icons
           };
-          const encoded = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
+          const mBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
           const mLink = document.getElementById('dynamic-manifest');
-          if (mLink) mLink.href = encoded;
-        } catch (e) {}
-      };
-
-      if (CUSTOM_APP_LOGO_URL) {
-        const img = new Image();
-        img.onload = () => {
-          const homeImg = document.getElementById('home-custom-logo');
-          const homeSvg = document.getElementById('home-default-svg');
-          if (homeImg && homeSvg) {
-            homeImg.src = CUSTOM_APP_LOGO_URL;
-            homeImg.classList.remove('hidden');
-            homeSvg.classList.add('hidden');
-          }
-          applySafeHttpManifest(logoAbsUrl);
-        };
-        img.onerror = () => {
-          applySafeHttpManifest(logoAbsUrl);
-        };
-        img.src = CUSTOM_APP_LOGO_URL;
-      } else {
-        applySafeHttpManifest(logoAbsUrl);
-      }
+          if (mLink) mLink.href = URL.createObjectURL(mBlob);
+        }
+      } catch (e) {}
 
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        const swCode = `
+          self.addEventListener('install', (e) => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('notificationclick', (event) => {
+            event.notification.close();
+            event.waitUntil(
+              self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+                for (const client of clientList) {
+                  if ('focus' in client) return client.focus();
+                }
+                if (self.clients.openWindow) return self.clients.openWindow('/');
+              })
+            );
+          });
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl).catch(() => {});
+        } catch (e) {}
       }
     }
 
@@ -6158,12 +6136,28 @@
           'Uygulamadan Çık',
           '<p class="text-sm text-slate-300">Uygulamadan çıkmak istediğine emin misin?</p>',
           `
-            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Vazgeç</button>
+            <button onclick="cancelExitApplication()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Vazgeç</button>
             <button onclick="confirmExitApplication()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold">Çık</button>
           `
         );
       });
     }
+
+    window.cancelExitApplication = function() {
+      closeModal();
+      const sbView = document.getElementById('view-scoreboard');
+      if (sbView && !sbView.classList.contains('hidden')) {
+        sbView.classList.add('hidden');
+        stopScoreboardHeartbeat();
+        sbState = null;
+      }
+      const tourneyView = document.getElementById('view-tournament');
+      if (tourneyView && !tourneyView.classList.contains('hidden')) {
+        leaveTournament();
+      }
+      document.getElementById('view-home').classList.remove('hidden');
+      pushAppHistoryGuard();
+    };
 
     window.confirmExitApplication = function() {
       closeModal();
