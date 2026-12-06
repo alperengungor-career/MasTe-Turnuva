@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="MasTe Turnuva & Skor Tabelası" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
-  <link id="dynamic-manifest" rel="manifest" />
+  <link id="dynamic-manifest" rel="manifest" href="./manifest.json" />
   <!-- KENDİ LOGONUZU BURADAKİ href="" İÇİNE DE YAZABİLİRSİNİZ (Örn: href="logo.png") -->
-  <link id="app-icon-svg" rel="icon" type="image/png" href="logo.png" />
-  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="512x512" href="logo.png" />
+  <link id="app-icon-svg" rel="icon" type="image/png" href="./logo.png" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="192x192" href="./logo.png" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter -->
@@ -621,36 +621,47 @@
     }
 
     function setupPwaManifestAndServiceWorker() {
-      const applyManifestWithIcons = (icon192, icon512) => {
+      const resolveLogoUrl = (url) => {
         try {
-          if (icon512) {
-            const appleLink = document.getElementById('apple-touch-icon-link');
-            if (appleLink) appleLink.href = icon512;
-            const favLink = document.getElementById('app-icon-svg');
-            if (favLink) favLink.href = icon512;
-          }
-          const icons = [];
-          if (icon192) icons.push({ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' });
-          if (icon512) icons.push({ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' });
+          return new URL(url || './logo.png', window.location.href).href;
+        } catch (e) {
+          return './logo.png';
+        }
+      };
+
+      const logoAbsUrl = resolveLogoUrl(CUSTOM_APP_LOGO_URL);
+
+      // MIUI / HyperOS System Launcher (Redmi Note 12 Pro vb.) büyük base64 data-URL
+      // ikonları veya blob: manifestleri işlerken IPC taşması nedeniyle çökebilir.
+      // Bu nedenle manifest içinde yalnızca kısa HTTP/HTTPS URL'si kullanılır.
+      const applySafeHttpManifest = (iconHref) => {
+        try {
+          const favLink = document.getElementById('app-icon-svg');
+          if (favLink) favLink.href = iconHref;
+          const appleLink = document.getElementById('apple-touch-icon-link');
+          if (appleLink) appleLink.href = iconHref;
+
           const manifestObj = {
-            name: 'MasTe Turnuva & Skor Tabelası',
-            short_name: 'MasTe Turnuva & Skor Tabelası',
+            name: 'MasTe Turnuva',
+            short_name: 'MasTe Turnuva',
             start_url: window.location.href.split('#')[0],
+            scope: './',
             display: 'standalone',
             background_color: '#020617',
             theme_color: '#0f172a',
-            icons
+            icons: [
+              { src: iconHref, sizes: '192x192', type: 'image/png', purpose: 'any' },
+              { src: iconHref, sizes: '512x512', type: 'image/png', purpose: 'any' }
+            ]
           };
-          const mBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          const encoded = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
           const mLink = document.getElementById('dynamic-manifest');
-          if (mLink) mLink.href = URL.createObjectURL(mBlob);
+          if (mLink) mLink.href = encoded;
         } catch (e) {}
       };
 
-      // Özel görsel (CUSTOM_APP_LOGO_URL) varsa yüklemeyi dene, yoksa yedek çizimi kullan
       if (CUSTOM_APP_LOGO_URL) {
         const img = new Image();
-        img.crossOrigin = 'anonymous';
         img.onload = () => {
           const homeImg = document.getElementById('home-custom-logo');
           const homeSvg = document.getElementById('home-default-svg');
@@ -659,26 +670,14 @@
             homeImg.classList.remove('hidden');
             homeSvg.classList.add('hidden');
           }
-          try {
-            const toPng = (sz) => {
-              const c = document.createElement('canvas');
-              c.width = sz; c.height = sz;
-              const cx = c.getContext('2d');
-              cx.drawImage(img, 0, 0, sz, sz);
-              return c.toDataURL('image/png');
-            };
-            applyManifestWithIcons(toPng(192), toPng(512));
-          } catch (err) {
-            const absUrl = new URL(CUSTOM_APP_LOGO_URL, window.location.href).href;
-            applyManifestWithIcons(absUrl, absUrl);
-          }
+          applySafeHttpManifest(logoAbsUrl);
         };
         img.onerror = () => {
-          applyManifestWithIcons(buildFullBleedLogoDataUrl(192), buildFullBleedLogoDataUrl(512));
+          applySafeHttpManifest(logoAbsUrl);
         };
         img.src = CUSTOM_APP_LOGO_URL;
       } else {
-        applyManifestWithIcons(buildFullBleedLogoDataUrl(192), buildFullBleedLogoDataUrl(512));
+        applySafeHttpManifest(logoAbsUrl);
       }
 
       if ('serviceWorker' in navigator) {
