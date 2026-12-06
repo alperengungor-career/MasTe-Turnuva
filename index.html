@@ -501,29 +501,13 @@
           self.addEventListener('install', (e) => self.skipWaiting());
           self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
           self.addEventListener('notificationclick', (event) => {
-            const action = event.action || '';
-            const data = event.notification.data || {};
             event.notification.close();
             event.waitUntil(
               self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
                 for (const client of clientList) {
-                  if ('focus' in client) {
-                    client.focus();
-                    if (data && data.tournamentId && data.matchId) {
-                      client.postMessage({
-                        type: 'MASTE_NOTIF_ACTION',
-                        action: action,
-                        tournamentId: data.tournamentId,
-                        matchId: data.matchId
-                      });
-                    }
-                    return;
-                  }
+                  if ('focus' in client) return client.focus();
                 }
-                if (self.clients.openWindow) {
-                  const targetUrl = data && data.tournamentId ? ('/?kod=' + encodeURIComponent(data.tournamentId)) : '/';
-                  return self.clients.openWindow(targetUrl);
-                }
+                if (self.clients.openWindow) return self.clients.openWindow('/');
               })
             );
           });
@@ -533,18 +517,6 @@
           const swUrl = URL.createObjectURL(swBlob);
           navigator.serviceWorker.register(swUrl).catch(() => {});
         } catch (e) {}
-
-        navigator.serviceWorker.addEventListener('message', (event) => {
-          const msg = event.data;
-          if (!msg || msg.type !== 'MASTE_NOTIF_ACTION') return;
-          if (msg.action === 'approve' && typeof window.approveRefereeRequest === 'function') {
-            window.approveRefereeRequest(msg.tournamentId, msg.matchId);
-          } else if (msg.action === 'reject' && typeof window.rejectRefereeRequest === 'function') {
-            window.rejectRefereeRequest(msg.tournamentId, msg.matchId);
-          } else if (msg.tournamentId && typeof window.openTournament === 'function') {
-            window.openTournament(msg.tournamentId);
-          }
-        });
       }
     }
 
@@ -956,78 +928,39 @@
     // ==========================================
     // YÖNETİCİ BİLDİRİM VE ONAY SİSTEMİ
     // ==========================================
-    const ADMIN_NOTIF_PROMPTED_KEY = 'maste_admin_notif_prompted_v1';
-
-    function promptAdminDeviceNotificationsOnFirstUnlock(onDone = null) {
-      const finish = () => { if (typeof onDone === 'function') onDone(); };
-      if (typeof Notification === 'undefined') {
-        finish();
-        return;
+    function requestAdminBrowserNotificationPermission() {
+      if (typeof Notification === 'undefined') return;
+      if (Notification.permission === 'default') {
+        Notification.requestPermission().then(() => {
+          renderAdminTopRequestBanner();
+        }).catch(() => {});
       }
-      if (Notification.permission === 'granted' || Notification.permission === 'denied') {
-        finish();
+    }
+
+    window.enableSystemNotificationsManual = async function() {
+      if (typeof Notification === 'undefined') {
+        showToast('Bu cihaz/tarayıcı sistem bildirimlerini desteklemiyor.', 'warning');
         return;
       }
       try {
-        if (localStorage.getItem(ADMIN_NOTIF_PROMPTED_KEY) === '1') {
-          finish();
-          return;
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          showToast('Telefon uygulama bildirimleri aktif edildi!', 'success');
+          sendRawSystemNotification(
+            'MasTe Turnuva — Bildirimler Aktif',
+            'Hakemlerden gelen maç yönetimi istekleri artık telefonunuza bildirim olarak düşecek.',
+            'maste-test-notif'
+          );
+        } else if (perm === 'denied') {
+          showToast('Bildirim izni engellendi. Tarayıcı/Uygulama ayarlarından bildirimlere izin verin.', 'error');
         }
-        localStorage.setItem(ADMIN_NOTIF_PROMPTED_KEY, '1');
-      } catch (e) {}
-
-      window._pendingAdminNotifDone = finish;
-      openModal(
-        'Yönetici Cihaz Bildirimleri',
-        `
-          <div class="space-y-2.5 text-left">
-            <div class="flex items-center gap-2.5 text-blue-300 font-bold text-xs">
-              <i class="fa-solid fa-bell text-base text-amber-400"></i>
-              <span>Hakem Onay Bildirimlerini Açın</span>
-            </div>
-            <p class="text-xs text-slate-300 leading-relaxed">
-              Hakemler maç yönetmek istediğinde <b>sadece yönetici olarak size</b> hem uygulama içi hem de cihaz uygulama bildirimi gelsin ve bildirim üzerinden doğrudan <b>Onayla</b> veya <b>Reddet</b> seçebilin.
-            </p>
-          </div>
-        `,
-        `
-          <button onclick="declineAdminDeviceNotifications()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Şimdi Değil</button>
-          <button onclick="confirmAdminDeviceNotifications()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-extrabold">Bildirimlere İzin Ver</button>
-        `
-      );
-    }
-
-    window.declineAdminDeviceNotifications = function() {
-      closeModal();
-      const cb = window._pendingAdminNotifDone;
-      window._pendingAdminNotifDone = null;
-      if (typeof cb === 'function') cb();
-    };
-
-    window.confirmAdminDeviceNotifications = async function() {
-      closeModal();
-      const cb = window._pendingAdminNotifDone;
-      window._pendingAdminNotifDone = null;
-      if (typeof Notification !== 'undefined') {
-        try {
-          const perm = await Notification.requestPermission();
-          if (perm === 'granted') {
-            showToast('Cihaz uygulama bildirimleri aktif edildi!', 'success');
-            sendRawSystemNotification(
-              'MasTe Turnuva — Yönetici Bildirimleri Aktif',
-              'Hakem maç yönetim istekleri artık cihaz bildirimi olarak da size ulaşacak.',
-              'maste-admin-notif-ready',
-              null
-            );
-          } else if (perm === 'denied') {
-            showToast('Bildirim izni verilmedi. Tarayıcı/uygulama ayarlarından açabilirsiniz.', 'warning');
-          }
-        } catch (e) {}
+        renderAdminTopRequestBanner();
+      } catch (e) {
+        showToast('Bildirim izni alınırken hata oluştu.', 'error');
       }
-      if (typeof cb === 'function') cb();
     };
 
-    async function sendRawSystemNotification(title, bodyText, tagKey, payloadData = null) {
+    async function sendRawSystemNotification(title, bodyText, tagKey) {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
       const iconUrl = getLogoAssetUrl();
       const options = {
@@ -1037,15 +970,8 @@
         tag: tagKey,
         renotify: true,
         requireInteraction: true,
-        vibrate: [250, 120, 250],
-        data: payloadData || {}
+        vibrate: [250, 120, 250]
       };
-      if (payloadData && payloadData.tournamentId && payloadData.matchId) {
-        options.actions = [
-          { action: 'approve', title: '✓ Onayla' },
-          { action: 'reject', title: '✕ Reddet' }
-        ];
-      }
 
       try {
         if ('serviceWorker' in navigator) {
@@ -1058,17 +984,9 @@
       } catch (e) {}
 
       try {
-        const fallbackOpts = {
-          body: bodyText,
-          icon: iconUrl,
-          tag: tagKey
-        };
-        const n = new Notification(title, fallbackOpts);
+        const n = new Notification(title, options);
         n.onclick = () => {
           window.focus();
-          if (payloadData && payloadData.tournamentId && typeof window.openTournament === 'function') {
-            window.openTournament(payloadData.tournamentId);
-          }
           n.close();
         };
       } catch (e) {}
@@ -1083,23 +1001,22 @@
       const p2 = m.p2Name || 'Oyuncu 2';
       const title = `MasTe Turnuva — Hakem Onayı (${tName})`;
       const bodyText = `${req.refereeName} hakemi "${p1} vs ${p2}" maçını yönetmek için onay istiyor.`;
-      sendRawSystemNotification(title, bodyText, key, {
-        tournamentId: m.tournamentId,
-        matchId: m.id
-      });
+      sendRawSystemNotification(title, bodyText, key);
+    }
+
+    function hasAnyAdminRoleOnDevice() {
+      const savedRoles = getSavedRolesMap();
+      if (Object.values(savedRoles).includes('admin')) return true;
+      return currentRole === 'admin';
     }
 
     function getAdminPendingRequests() {
       const savedRoles = getSavedRolesMap();
       const adminTournamentIds = new Set(
-        Object.keys(savedRoles).filter(tid => savedRoles[tid] === 'admin' && currentRole !== 'referee' && currentRole !== 'spectator')
+        Object.keys(savedRoles).filter(tid => savedRoles[tid] === 'admin')
       );
-      if (currentTournament) {
-        if (currentRole === 'admin') {
-          adminTournamentIds.add(currentTournament.id);
-        } else {
-          adminTournamentIds.delete(currentTournament.id);
-        }
+      if (currentTournament && currentRole === 'admin') {
+        adminTournamentIds.add(currentTournament.id);
       }
 
       const list = [];
@@ -1120,8 +1037,9 @@
       if (!bannerEl) return;
 
       const requests = getAdminPendingRequests();
+      const needsNotifPerm = hasAnyAdminRoleOnDevice() && typeof Notification !== 'undefined' && Notification.permission === 'default';
 
-      if (requests.length === 0) {
+      if (requests.length === 0 && !needsNotifPerm) {
         bannerEl.classList.add('hidden');
         bannerEl.innerHTML = '';
         return;
@@ -1130,6 +1048,18 @@
       requests.forEach(item => sendBrowserNotificationForRequest(item.tName, item.match, item.req));
 
       bannerEl.classList.remove('hidden');
+      const permCardHtml = needsNotifPerm ? `
+        <div class="bg-slate-900/95 backdrop-blur-md border border-blue-500/60 rounded-2xl px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-2">
+          <div class="text-[11px] text-slate-200 flex items-center gap-2">
+            <i class="fa-solid fa-mobile-screen-button text-blue-400"></i>
+            <span>Hakem isteklerinin telefon bildirimi olarak gelmesi için izin verin.</span>
+          </div>
+          <button onclick="enableSystemNotificationsManual()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold shrink-0">
+            Bildirimleri Aç
+          </button>
+        </div>
+      ` : '';
+
       const requestsHtml = requests.map(({ match: m, req, tName }) => {
         const p1 = m.p1Name || 'Oyuncu 1';
         const p2 = m.p2Name || 'Oyuncu 2';
@@ -1154,7 +1084,7 @@
         `;
       }).join('');
 
-      bannerEl.innerHTML = requestsHtml;
+      bannerEl.innerHTML = permCardHtml + requestsHtml;
     }
 
     window.approveRefereeRequest = async function(tId, matchId) {
@@ -1559,7 +1489,6 @@
         closeModal();
         showToast(`Turnuva oluşturuldu! Kod: ${code}`, 'success');
         openTournament(code, 'admin');
-        promptAdminDeviceNotificationsOnFirstUnlock();
       } catch (err) {
         console.error(err);
         showToast('Turnuva oluşturulurken hata oluştu.', 'error');
@@ -1602,7 +1531,7 @@
       const effectiveRole = initialRole || getSavedRoleForTournament(code);
       currentRole = effectiveRole;
       saveRoleForTournament(code, effectiveRole);
-
+      if (effectiveRole === 'admin') requestAdminBrowserNotificationPermission();
 
       tournamentMatches = {};
       viewedGroupRound = null;
@@ -1868,6 +1797,7 @@
           showToast('Hatalı Yönetici PIN kodu!', 'error');
           return;
         }
+        requestAdminBrowserNotificationPermission();
       } else if (targetRole === 'referee') {
         if (pinInput !== expectedRefPin) {
           showToast('Hatalı Hakem PIN kodu!', 'error');
@@ -1880,9 +1810,6 @@
       showToast(targetRole === 'admin' ? 'Yönetici yetkisi açıldı.' : 'Hakem yetkisi açıldı.', 'success');
       renderTournamentUI();
       renderAdminTopRequestBanner();
-      if (targetRole === 'admin') {
-        promptAdminDeviceNotificationsOnFirstUnlock();
-      }
     };
 
     // ==========================================
@@ -2205,7 +2132,7 @@
             Gösterilecek maç bulunamadı. ${Object.keys(tournamentMatches).length === 0 ? 'Yönetici "Oyuncular & Kura" sekmesinden kura çektiğinde maçlar burada listelenecektir.' : ''}
           </div>
         ` : `
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
+          <div class="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2.5">
             ${matches.map(m => renderMatchCard(m)).join('')}
           </div>
         `}
@@ -3515,202 +3442,7 @@
         </div>
       `;
       container.innerHTML = html;
-      initBracketInteractiveViewport();
     }
-
-    let bracketViewportState = {
-      scale: 1,
-      minScale: 0.2,
-      maxScale: 3.5,
-      tx: 0,
-      ty: 0
-    };
-
-    function applyBracketTransform(stageEl, innerEl, fitMode = false) {
-      if (!stageEl || !innerEl) return;
-      const baseW = innerEl.scrollWidth || innerEl.offsetWidth || 1;
-      const baseH = innerEl.scrollHeight || innerEl.offsetHeight || 1;
-      const stageW = Math.max(240, stageEl.clientWidth || window.innerWidth - 32);
-      const availH = Math.max(260, Math.min(window.innerHeight * 0.72, 740));
-
-      if (fitMode) {
-        const fitScale = Math.min(stageW / baseW, availH / baseH, 1);
-        bracketViewportState.scale = Math.max(0.15, Math.min(1, fitScale));
-        bracketViewportState.minScale = Math.max(0.12, Math.min(0.45, bracketViewportState.scale * 0.75));
-        bracketViewportState.tx = Math.max(0, (stageW - baseW * bracketViewportState.scale) / 2);
-        bracketViewportState.ty = 0;
-      }
-
-      const { scale, tx, ty } = bracketViewportState;
-      innerEl.style.transformOrigin = '0 0';
-      innerEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
-
-      const scaledW = Math.ceil(baseW * scale + Math.max(0, tx));
-      const scaledH = Math.ceil(baseH * scale + Math.max(0, ty));
-      stageEl.style.width = '100%';
-      stageEl.style.height = `${Math.max(240, Math.min(scaledH + 16, window.innerHeight * 0.78))}px`;
-      innerEl.dataset.scaledWidth = String(scaledW);
-      innerEl.dataset.scaledHeight = String(scaledH);
-
-      const pctEl = document.getElementById('bracket-zoom-pct');
-      if (pctEl) pctEl.textContent = `%${Math.round(scale * 100)}`;
-    }
-
-    function initBracketInteractiveViewport() {
-      const container = document.getElementById('tab-content-bracket');
-      if (!container) return;
-      const scrollBox = container.querySelector('.overflow-x-auto');
-      if (!scrollBox) return;
-      const innerFlex = scrollBox.firstElementChild;
-      if (!innerFlex) return;
-
-      // Wrap in interactive stage & add compact zoom controls once
-      if (!document.getElementById('bracket-zoom-controls')) {
-        const controls = document.createElement('div');
-        controls.id = 'bracket-zoom-controls';
-        controls.className = 'flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 mb-2 text-xs';
-        controls.innerHTML = `
-          <span class="text-[11px] text-slate-400 flex items-center gap-1.5">
-            <i class="fa-solid fa-magnifying-glass-plus text-amber-400"></i>
-            <span>İki parmak yakınlaştır / sürükle</span>
-          </span>
-          <div class="flex items-center gap-1">
-            <button type="button" onclick="adjustBracketZoom(-0.15)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center" title="Uzaklaştır">-</button>
-            <span id="bracket-zoom-pct" class="px-1.5 font-mono font-bold text-amber-300 text-[11px] min-w-[44px] text-center">%100</span>
-            <button type="button" onclick="adjustBracketZoom(0.15)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center" title="Yakınlaştır">+</button>
-            <button type="button" onclick="resetBracketFitZoom()" class="px-2 h-7 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 text-amber-300 border border-amber-500/40 font-bold text-[11px]" title="Ekrana Sığdır">Sığdır</button>
-          </div>
-        `;
-        scrollBox.parentNode.insertBefore(controls, scrollBox);
-      }
-
-      scrollBox.className = 'relative bg-slate-950/60 border border-slate-800/80 rounded-2xl overflow-hidden select-none';
-      scrollBox.style.touchAction = 'none';
-      innerFlex.className = 'flex items-stretch w-max';
-      innerFlex.style.willChange = 'transform';
-
-      requestAnimationFrame(() => {
-        applyBracketTransform(scrollBox, innerFlex, true);
-      });
-
-      if (scrollBox.dataset.pinchBound === '1') return;
-      scrollBox.dataset.pinchBound = '1';
-
-      let activePointers = new Map();
-      let lastPinchDist = null;
-      let lastPinchMid = null;
-      let lastPanPt = null;
-
-      const getDistance = (p1, p2) => Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const getMidpoint = (p1, p2) => ({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 });
-
-      scrollBox.addEventListener('pointerdown', (e) => {
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (activePointers.size === 1) {
-          lastPanPt = { x: e.clientX, y: e.clientY };
-          lastPinchDist = null;
-          lastPinchMid = null;
-        } else if (activePointers.size === 2) {
-          const pts = Array.from(activePointers.values());
-          lastPinchDist = Math.max(10, getDistance(pts[0], pts[1]));
-          lastPinchMid = getMidpoint(pts[0], pts[1]);
-          lastPanPt = null;
-        }
-      }, { passive: true });
-
-      scrollBox.addEventListener('pointermove', (e) => {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-        if (activePointers.size === 2) {
-          const pts = Array.from(activePointers.values());
-          const dist = Math.max(10, getDistance(pts[0], pts[1]));
-          const mid = getMidpoint(pts[0], pts[1]);
-          const rect = scrollBox.getBoundingClientRect();
-          const localMidX = mid.x - rect.left;
-          const localMidY = mid.y - rect.top;
-
-          if (lastPinchDist && lastPinchMid) {
-            const ratio = dist / lastPinchDist;
-            const prevScale = bracketViewportState.scale;
-            const nextScale = Math.max(bracketViewportState.minScale, Math.min(bracketViewportState.maxScale, prevScale * ratio));
-            const actualRatio = nextScale / prevScale;
-
-            bracketViewportState.tx = localMidX - (localMidX - bracketViewportState.tx) * actualRatio + (mid.x - lastPinchMid.x);
-            bracketViewportState.ty = localMidY - (localMidY - bracketViewportState.ty) * actualRatio + (mid.y - lastPinchMid.y);
-            bracketViewportState.scale = nextScale;
-            applyBracketTransform(scrollBox, innerFlex, false);
-          }
-          lastPinchDist = dist;
-          lastPinchMid = mid;
-        } else if (activePointers.size === 1 && lastPanPt) {
-          const dx = e.clientX - lastPanPt.x;
-          const dy = e.clientY - lastPanPt.y;
-          bracketViewportState.tx += dx;
-          bracketViewportState.ty += dy;
-          lastPanPt = { x: e.clientX, y: e.clientY };
-          applyBracketTransform(scrollBox, innerFlex, false);
-        }
-      }, { passive: true });
-
-      const releasePointer = (e) => {
-        activePointers.delete(e.pointerId);
-        if (activePointers.size === 1) {
-          const only = Array.from(activePointers.values())[0];
-          lastPanPt = { x: only.x, y: only.y };
-          lastPinchDist = null;
-          lastPinchMid = null;
-        } else if (activePointers.size === 0) {
-          lastPanPt = null;
-          lastPinchDist = null;
-          lastPinchMid = null;
-        }
-      };
-
-      scrollBox.addEventListener('pointerup', releasePointer, { passive: true });
-      scrollBox.addEventListener('pointercancel', releasePointer, { passive: true });
-
-      scrollBox.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        const prevScale = bracketViewportState.scale;
-        const nextScale = Math.max(bracketViewportState.minScale, Math.min(bracketViewportState.maxScale, prevScale * factor));
-        const rect = scrollBox.getBoundingClientRect();
-        const cx = e.clientX - rect.left;
-        const cy = e.clientY - rect.top;
-        const ratio = nextScale / prevScale;
-        bracketViewportState.tx = cx - (cx - bracketViewportState.tx) * ratio;
-        bracketViewportState.ty = cy - (cy - bracketViewportState.ty) * ratio;
-        bracketViewportState.scale = nextScale;
-        applyBracketTransform(scrollBox, innerFlex, false);
-      }, { passive: false });
-    }
-
-    window.adjustBracketZoom = function(delta) {
-      const container = document.getElementById('tab-content-bracket');
-      if (!container) return;
-      const scrollBox = container.querySelector('.relative.bg-slate-950\/60');
-      const innerFlex = scrollBox ? scrollBox.firstElementChild : null;
-      if (!scrollBox || !innerFlex) return;
-      const prevScale = bracketViewportState.scale;
-      const nextScale = Math.max(bracketViewportState.minScale, Math.min(bracketViewportState.maxScale, prevScale + delta));
-      const cx = (scrollBox.clientWidth || 320) / 2;
-      const cy = (scrollBox.clientHeight || 320) / 2;
-      const ratio = nextScale / prevScale;
-      bracketViewportState.tx = cx - (cx - bracketViewportState.tx) * ratio;
-      bracketViewportState.ty = cy - (cy - bracketViewportState.ty) * ratio;
-      bracketViewportState.scale = nextScale;
-      applyBracketTransform(scrollBox, innerFlex, false);
-    };
-
-    window.resetBracketFitZoom = function() {
-      const container = document.getElementById('tab-content-bracket');
-      if (!container) return;
-      const scrollBox = container.querySelector('.relative.bg-slate-950\/60');
-      const innerFlex = scrollBox ? scrollBox.firstElementChild : null;
-      if (!scrollBox || !innerFlex) return;
-      applyBracketTransform(scrollBox, innerFlex, true);
-    };
 
     window.updatePlayerDraftText = function(val) {
       playerDraftText = val;
@@ -3751,24 +3483,24 @@
       const koDrawMode = t.settings?.knockoutDrawMode || 'fixed';
 
       container.innerHTML = `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5 text-xs">
-          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-4 space-y-2.5">
-            <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-users text-blue-400 text-xs"></i> Oyuncular (${players.length})
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <h3 class="font-extrabold text-white flex items-center gap-2">
+              <i class="fa-solid fa-users text-blue-400"></i> Oyuncular (${players.length})
             </h3>
-            <div class="space-y-1.5">
-              <textarea id="bulk-players-input" rows="2" oninput="updatePlayerDraftText(this.value)" placeholder="Her satıra bir oyuncu ismi yazın veya yapıştırın...&#10;Ahmet Yılmaz&#10;Ayşe Kaya"
-                class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-[11px] sm:text-xs text-white outline-none focus:border-blue-500 leading-snug">${escapeHtml(playerDraftText)}</textarea>
-              <button onclick="addBulkPlayers()" class="w-full py-1.5 sm:py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] sm:text-xs font-bold">
+            <div class="space-y-2">
+              <textarea id="bulk-players-input" rows="3" oninput="updatePlayerDraftText(this.value)" placeholder="Her satıra bir oyuncu ismi yazın veya yapıştırın...&#10;Ahmet Yılmaz&#10;Ayşe Kaya"
+                class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white outline-none focus:border-blue-500">${escapeHtml(playerDraftText)}</textarea>
+              <button onclick="addBulkPlayers()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">
                 <i class="fa-solid fa-plus mr-1"></i> Oyuncuları Ekle
               </button>
             </div>
 
-            <div class="max-h-60 overflow-y-auto space-y-1 pr-0.5">
-              ${players.length === 0 ? `<div class="text-center py-4 text-slate-500 text-[11px]">Henüz oyuncu eklenmedi.</div>` : players.map((p, i) => `
-                <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800/90 rounded-lg px-2 py-1 text-[11px] sm:text-xs">
-                  <span class="font-medium text-slate-200 truncate pr-2"><span class="text-slate-500 mr-1.5 text-[10px]">${i + 1}.</span>${escapeHtml(p.name)}</span>
-                  <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-[11px] shrink-0" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
+            <div class="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+              ${players.length === 0 ? `<div class="text-center py-6 text-slate-500 text-xs">Henüz oyuncu eklenmedi.</div>` : players.map((p, i) => `
+                <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-sm">
+                  <span class="font-medium text-slate-200"><span class="text-slate-500 mr-2">${i + 1}.</span>${escapeHtml(p.name)}</span>
+                  <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-2" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
               `).join('')}
             </div>
@@ -6218,40 +5950,24 @@
     // TELEFON GERİ TUŞU (BACK BUTTON) YÖNETİMİ
     // ==========================================
     let allowAppExit = false;
-    let isPushingGuard = false;
 
-    function pushAppHistoryGuard(depth = 2) {
-      if (allowAppExit || isPushingGuard) return;
-      isPushingGuard = true;
+    function pushAppHistoryGuard() {
       try {
-        const baseUrl = window.location.href.split('#')[0];
-        if (!window.history.state || !window.history.state.masteBase) {
-          window.history.replaceState({ masteBase: true }, '', baseUrl);
-        }
-        for (let i = 0; i < depth; i++) {
-          window.history.pushState({ masteGuard: true, step: Date.now() + i }, '', baseUrl);
-        }
+        window.history.pushState({ masteGuard: true }, '', window.location.href);
       } catch (e) {}
-      setTimeout(() => { isPushingGuard = false; }, 25);
     }
 
     function setupMobileBackButtonHandler() {
-      pushAppHistoryGuard(3);
-
-      window.addEventListener('pageshow', () => {
-        if (!allowAppExit) pushAppHistoryGuard(2);
-      });
+      pushAppHistoryGuard();
 
       window.addEventListener('popstate', () => {
         if (allowAppExit) return;
-
-        // Her geri tuşunda tampon history katmanını koru ki tarayıcı doğrudan uygulamadan çıkmasın
-        pushAppHistoryGuard(2);
 
         // 1. En üstte açık bir modal varsa önce onu kapat
         const modalOverlay = document.getElementById('modal-overlay');
         if (modalOverlay && !modalOverlay.classList.contains('hidden')) {
           closeModal();
+          pushAppHistoryGuard();
           return;
         }
 
@@ -6259,27 +5975,20 @@
         const sbView = document.getElementById('view-scoreboard');
         if (sbView && !sbView.classList.contains('hidden')) {
           confirmCloseScoreboard();
+          pushAppHistoryGuard();
           return;
         }
 
-        // 3. Turnuva ekranındaysa önce açık sekmeden ana sekmeye veya turnuvadan ana sayfaya dön
+        // 3. Turnuva ekranındaysa ana sayfaya dön
         const tourneyView = document.getElementById('view-tournament');
         if (tourneyView && !tourneyView.classList.contains('hidden')) {
-          if (activeTab && activeTab !== 'matches') {
-            switchTab('matches');
-            return;
-          }
           leaveTournament();
+          pushAppHistoryGuard();
           return;
         }
 
-        // 4. Kesinlikle çıkmadan önceki en son sayfa ana sayfadır; ana sayfadayken çıkış onayı sor
-        const homeView = document.getElementById('view-home');
-        if (homeView && homeView.classList.contains('hidden')) {
-          homeView.classList.remove('hidden');
-          return;
-        }
-
+        // 4. Ana sayfadayken çıkış onayı sor
+        pushAppHistoryGuard();
         openModal(
           'Uygulamadan Çık',
           '<p class="text-sm text-slate-300">Uygulamadan çıkmak istediğine emin misin?</p>',
@@ -6304,7 +6013,7 @@
         leaveTournament();
       }
       document.getElementById('view-home').classList.remove('hidden');
-      pushAppHistoryGuard(3);
+      pushAppHistoryGuard();
     };
 
     window.confirmExitApplication = function() {
@@ -6314,7 +6023,7 @@
         window.close();
       } catch (e) {}
       setTimeout(() => {
-        window.history.go(-6);
+        window.history.go(-2);
       }, 60);
     };
 
