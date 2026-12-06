@@ -472,6 +472,8 @@
     let matchGroupFilter = 'all';
     let matchDayFilter = 'all';
     let matchPlayerQuery = '';
+    let isMatchSearchComposing = false;
+    let matchesControlsSignature = '';
     let viewedGroupRound = null;
     let playerDraftText = '';
     let pendingRefereeMatchId = null;
@@ -1846,6 +1848,8 @@ service cloud.firestore {
       matchGroupFilter = 'all';
       matchDayFilter = 'all';
       matchPlayerQuery = '';
+      isMatchSearchComposing = false;
+      matchesControlsSignature = '';
       playerDraftText = '';
       pendingRefereeMatchId = null;
       bracketViewport.userAdjusted = false;
@@ -1911,6 +1915,7 @@ service cloud.firestore {
       tournamentMatches = {};
       viewedGroupRound = null;
       pendingRefereeMatchId = null;
+      matchesControlsSignature = '';
       document.getElementById('view-tournament').classList.add('hidden');
       document.getElementById('view-home').classList.remove('hidden');
       renderActiveTournamentsList();
@@ -2233,6 +2238,7 @@ service cloud.firestore {
       activeTab = tab;
       if (tab === 'matches') {
         matchStatusFilter = 'all';
+        matchesControlsSignature = '';
       }
       if (tab === 'groups') {
         viewedGroupRound = null;
@@ -2324,16 +2330,62 @@ service cloud.firestore {
     window.setMatchStatusFilter = function(f) { matchStatusFilter = f; renderMatchesTab(); };
     window.setMatchGroupFilter = function(g) { matchGroupFilter = g; renderMatchesTab(); };
     window.setMatchDayFilter = function(d) { matchDayFilter = d; renderMatchesTab(); };
-    window.setMatchPlayerQuery = function(q) {
-      matchPlayerQuery = q;
-      renderMatchesTab();
-      const inp = document.getElementById('match-player-filter-input');
-      if (inp) {
-        inp.focus();
-        const len = inp.value.length;
-        inp.setSelectionRange(len, len);
+
+    window.handleMatchSearchInput = function(el) {
+      matchPlayerQuery = el ? el.value : '';
+      updateMatchSearchClearButton();
+      if (!isMatchSearchComposing) {
+        renderMatchesListOnly();
       }
     };
+
+    window.handleMatchSearchCompositionStart = function() {
+      isMatchSearchComposing = true;
+    };
+
+    window.handleMatchSearchCompositionEnd = function(el) {
+      isMatchSearchComposing = false;
+      matchPlayerQuery = el ? el.value : '';
+      updateMatchSearchClearButton();
+      renderMatchesListOnly();
+    };
+
+    window.clearMatchPlayerQuery = function() {
+      matchPlayerQuery = '';
+      isMatchSearchComposing = false;
+      const inp = document.getElementById('match-player-filter-input');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+      updateMatchSearchClearButton();
+      renderMatchesListOnly();
+    };
+
+    window.setMatchPlayerQuery = function(q) {
+      matchPlayerQuery = q || '';
+      const inp = document.getElementById('match-player-filter-input');
+      if (inp && inp.value !== matchPlayerQuery) {
+        inp.value = matchPlayerQuery;
+      }
+      updateMatchSearchClearButton();
+      renderMatchesListOnly();
+    };
+
+    function updateMatchSearchClearButton() {
+      const inp = document.getElementById('match-player-filter-input');
+      const clearBtn = document.getElementById('match-player-clear-btn');
+      const hasVal = Boolean((matchPlayerQuery || '').length > 0);
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', !hasVal);
+      }
+      if (inp) {
+        inp.classList.toggle('pr-6', hasVal);
+        inp.classList.toggle('sm:pr-7', hasVal);
+        inp.classList.toggle('pr-2.5', !hasVal);
+        inp.classList.toggle('sm:pr-3', !hasVal);
+      }
+    }
 
     function normalizeMatchDayKey(dayStr) {
       return String(dayStr || '').trim().toLocaleLowerCase('tr-TR');
@@ -2375,25 +2427,12 @@ service cloud.firestore {
       return list;
     }
 
-    function renderMatchesTab() {
-      const container = document.getElementById('tab-content-matches');
-      const rounds = getGroupRounds(currentTournament);
+    function renderMatchesListOnly() {
+      const cardsContainer = document.getElementById('matches-cards-container');
+      if (!cardsContainer || !currentTournament) return;
+
       const allActiveMatches = Object.values(tournamentMatches).filter(m => !m.isBye && m.status !== 'paused_removed');
       let matches = [...allActiveMatches];
-      const hasLiveMatches = matches.some(m => m.status === 'live' && !isMatchFromSupersededRound(m));
-
-      const dayDisplayByKey = new Map();
-      allActiveMatches.forEach(m => {
-        const raw = (m.matchDay || '').trim();
-        if (!raw) return;
-        const key = normalizeMatchDayKey(raw);
-        if (!dayDisplayByKey.has(key)) dayDisplayByKey.set(key, raw);
-      });
-      const uniqueDayEntries = Array.from(dayDisplayByKey.entries()).sort((a, b) => a[1].localeCompare(b[1], 'tr-TR'));
-      const hasUnscheduled = allActiveMatches.some(m => !(m.matchDay || '').trim());
-      if (matchDayFilter !== 'all' && matchDayFilter !== 'unscheduled' && !dayDisplayByKey.has(matchDayFilter)) {
-        matchDayFilter = 'all';
-      }
 
       if (matchStatusFilter !== 'all') {
         if (matchStatusFilter === 'pending') {
@@ -2449,6 +2488,80 @@ service cloud.firestore {
         return a.id.localeCompare(b.id);
       });
 
+      cardsContainer.innerHTML = matches.length === 0 ? `
+        <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+          Gösterilecek maç bulunamadı. ${Object.keys(tournamentMatches).length === 0 ? 'Yönetici "Oyuncular & Kura" sekmesinden kura çektiğinde maçlar burada listelenecektir.' : ''}
+        </div>
+      ` : `
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
+          ${matches.map(m => renderMatchCard(m)).join('')}
+        </div>
+      `;
+    }
+
+    function renderMatchesTab() {
+      const container = document.getElementById('tab-content-matches');
+      if (!container || !currentTournament) return;
+
+      const rounds = getGroupRounds(currentTournament);
+      const allActiveMatches = Object.values(tournamentMatches).filter(m => !m.isBye && m.status !== 'paused_removed');
+      const hasLiveMatches = allActiveMatches.some(m => m.status === 'live' && !isMatchFromSupersededRound(m));
+
+      const dayDisplayByKey = new Map();
+      allActiveMatches.forEach(m => {
+        const raw = (m.matchDay || '').trim();
+        if (!raw) return;
+        const key = normalizeMatchDayKey(raw);
+        if (!dayDisplayByKey.has(key)) dayDisplayByKey.set(key, raw);
+      });
+      const uniqueDayEntries = Array.from(dayDisplayByKey.entries()).sort((a, b) => a[1].localeCompare(b[1], 'tr-TR'));
+      const hasUnscheduled = allActiveMatches.some(m => !(m.matchDay || '').trim());
+      if (matchDayFilter !== 'all' && matchDayFilter !== 'unscheduled' && !dayDisplayByKey.has(matchDayFilter)) {
+        matchDayFilter = 'all';
+      }
+
+      const myPendingReqMatch = (currentRole === 'referee' && pendingRefereeMatchId)
+        ? tournamentMatches[pendingRefereeMatchId]
+        : null;
+      const hasRefBanner = Boolean(myPendingReqMatch && myPendingReqMatch.refRequest && myPendingReqMatch.refRequest.sessionId === DEVICE_SESSION_ID);
+
+      const allTournamentPlayers = [
+        ...(currentTournament?.players || []),
+        ...(currentTournament?.removedPlayers || [])
+      ];
+
+      const nextSignature = JSON.stringify({
+        tId: currentTournament.id,
+        role: currentRole,
+        statusFilter: matchStatusFilter,
+        groupFilter: matchGroupFilter,
+        dayFilter: matchDayFilter,
+        hasLiveMatches,
+        hasRefBanner,
+        pendingReqId: hasRefBanner ? myPendingReqMatch.id : null,
+        roundsCount: rounds.length,
+        days: uniqueDayEntries,
+        hasUnscheduled,
+        activeCount: allActiveMatches.length,
+        playerNames: allTournamentPlayers.map(p => p.name)
+      });
+
+      const existingSearchInput = document.getElementById('match-player-filter-input');
+      if (existingSearchInput && document.getElementById('matches-cards-container') && matchesControlsSignature === nextSignature) {
+        if (existingSearchInput.value !== matchPlayerQuery) {
+          existingSearchInput.value = matchPlayerQuery;
+        }
+        updateMatchSearchClearButton();
+        renderMatchesListOnly();
+        return;
+      }
+
+      const wasFocused = document.activeElement === existingSearchInput;
+      const selStart = wasFocused && existingSearchInput ? existingSearchInput.selectionStart : null;
+      const selEnd = wasFocused && existingSearchInput ? existingSearchInput.selectionEnd : null;
+
+      matchesControlsSignature = nextSignature;
+
       const statusButtons = [
         { id: 'all', label: 'Tümü' },
         { id: 'live', label: 'Canlı' },
@@ -2488,10 +2601,7 @@ service cloud.firestore {
         return `<button onclick="setMatchStatusFilter('${b.id}')" class="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-colors inline-flex items-center gap-1 sm:gap-1.5 ${btnClass}">${dotHtml}<span>${b.label}</span></button>`;
       }).join('');
 
-      const myPendingReqMatch = (currentRole === 'referee' && pendingRefereeMatchId)
-        ? tournamentMatches[pendingRefereeMatchId]
-        : null;
-      const refereeWaitingBannerHtml = (myPendingReqMatch && myPendingReqMatch.refRequest && myPendingReqMatch.refRequest.sessionId === DEVICE_SESSION_ID)
+      const refereeWaitingBannerHtml = hasRefBanner
         ? `
           <div class="bg-amber-950/60 border border-amber-500/50 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs text-amber-100 flex items-center gap-2">
@@ -2505,13 +2615,11 @@ service cloud.firestore {
         `
         : '';
 
-      const allTournamentPlayers = [
-        ...(currentTournament?.players || []),
-        ...(currentTournament?.removedPlayers || [])
-      ];
       const playerSuggestionsHtml = allTournamentPlayers.length > 0
         ? `<datalist id="match-player-suggestions">${allTournamentPlayers.map(p => `<option value="${escapeHtml(p.name)}"></option>`).join('')}</datalist>`
         : '';
+
+      const hasQuery = Boolean((matchPlayerQuery || '').length > 0);
 
       container.innerHTML = `
         ${refereeWaitingBannerHtml}
@@ -2523,15 +2631,16 @@ service cloud.firestore {
           <div class="relative flex-1 min-w-[120px] sm:min-w-[155px] sm:max-w-[210px]">
             <i class="fa-solid fa-magnifying-glass text-slate-500 text-[10px] sm:text-[11px] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             <input id="match-player-filter-input" type="text" list="match-player-suggestions"
+              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
               value="${escapeHtml(matchPlayerQuery)}"
-              oninput="setMatchPlayerQuery(this.value)"
+              oninput="handleMatchSearchInput(this)"
+              oncompositionstart="handleMatchSearchCompositionStart()"
+              oncompositionend="handleMatchSearchCompositionEnd(this)"
               placeholder="Oyuncu ara..."
-              class="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg sm:rounded-xl pl-7 sm:pl-8 ${matchPlayerQuery ? 'pr-6 sm:pr-7' : 'pr-2.5 sm:pr-3'} py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-white placeholder-slate-500 outline-none" />
-            ${matchPlayerQuery ? `
-              <button onclick="setMatchPlayerQuery('')" class="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-[10px] sm:text-xs px-1" title="Temizle">
-                <i class="fa-solid fa-xmark"></i>
-              </button>
-            ` : ''}
+              class="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg sm:rounded-xl pl-7 sm:pl-8 ${hasQuery ? 'pr-6 sm:pr-7' : 'pr-2.5 sm:pr-3'} py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-white placeholder-slate-500 outline-none" />
+            <button id="match-player-clear-btn" type="button" onclick="clearMatchPlayerQuery()" class="${hasQuery ? '' : 'hidden'} absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-[10px] sm:text-xs px-1" title="Temizle">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
             ${playerSuggestionsHtml}
           </div>
 
@@ -2554,16 +2663,20 @@ service cloud.firestore {
           </div>
         </div>
 
-        ${matches.length === 0 ? `
-          <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
-            Gösterilecek maç bulunamadı. ${Object.keys(tournamentMatches).length === 0 ? 'Yönetici "Oyuncular & Kura" sekmesinden kura çektiğinde maçlar burada listelenecektir.' : ''}
-          </div>
-        ` : `
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
-            ${matches.map(m => renderMatchCard(m)).join('')}
-          </div>
-        `}
+        <div id="matches-cards-container"></div>
       `;
+
+      renderMatchesListOnly();
+
+      if (wasFocused) {
+        const restoredInp = document.getElementById('match-player-filter-input');
+        if (restoredInp) {
+          restoredInp.focus();
+          if (selStart !== null && selEnd !== null) {
+            try { restoredInp.setSelectionRange(selStart, selEnd); } catch (e) {}
+          }
+        }
+      }
     }
 
     function getKnockoutRoundColors(roundName, isFinal, isThirdPlace) {
@@ -4355,15 +4468,12 @@ service cloud.firestore {
           </div>
         </div>
 
-        <div class="bg-red-950/20 border border-red-500/35 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-          <div class="space-y-0.5">
-            <h4 class="text-xs font-extrabold text-red-400 flex items-center gap-1.5">
-              <i class="fa-solid fa-triangle-exclamation"></i> Turnuvayı Kalıcı Olarak Sil
-            </h4>
-            <p class="text-[11px] text-slate-400">Bu turnuvayı ve tüm maç kayıtlarını hem kendinizden hem de diğer tüm kullanıcılardan kalıcı olarak siler.</p>
-          </div>
-          <button onclick="confirmDeleteTournamentForAll()" class="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold shadow-lg flex items-center gap-1.5 transition-colors shrink-0">
-            <i class="fa-solid fa-trash-can text-[11px]"></i> Turnuvayı Herkesten Sil
+        <div class="mt-2 bg-slate-900/50 border border-red-500/25 rounded-xl py-2 px-3 flex items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-400 truncate">
+            <i class="fa-solid fa-triangle-exclamation text-red-400 mr-1"></i> Turnuvayı tüm cihazlardan kalıcı sil
+          </span>
+          <button onclick="confirmDeleteTournamentForAll()" class="px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
+            <i class="fa-solid fa-trash-can text-[10px]"></i> Turnuvayı Herkesten Sil
           </button>
         </div>
       `;
@@ -4373,20 +4483,41 @@ service cloud.firestore {
     window.confirmDeleteTournamentForAll = function() {
       if (!assertAdminSession()) return;
       openModal(
-        'Emin misiniz?',
+        '1. Onay: Turnuvayı Silmek İstiyor musunuz?',
         `
           <div class="space-y-2.5 text-left">
             <p class="text-xs text-slate-300">
-              <b class="text-white">${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-red-400">${currentTournament.id}</span>) turnuvasını hem kendinizden hem de herkesten kalıcı olarak silmek istediğinize emin misiniz?
+              <b class="text-white">${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-amber-400">${currentTournament.id}</span>) turnuvasını herkesten silme işlemini başlatmak üzeresiniz.
             </p>
-            <div class="p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
-              <i class="fa-solid fa-circle-exclamation text-red-400 mr-1"></i> Bu işlem geri alınamaz! Tüm gruplar, puan durumları ve maç sonuçları silinecektir.
+            <div class="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs">
+              <i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> Güvenlik gereği silme işlemi <b>2 aşamalı onay</b> ile gerçekleştirilir. Devam etmek için 1. onayı verin.
             </div>
           </div>
         `,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Vazgeç</button>
-          <button onclick="executeDeleteTournamentForAll()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold">Evet, Herkesten Sil</button>
+          <button onclick="confirmDeleteTournamentForAllSecondStep()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-extrabold">1. Onay: Devam Et</button>
+        `
+      );
+    };
+
+    window.confirmDeleteTournamentForAllSecondStep = function() {
+      if (!assertAdminSession()) return;
+      openModal(
+        '2. Onay (Son Karar): Kalıcı Olarak Silinsin mi?',
+        `
+          <div class="space-y-2.5 text-left">
+            <p class="text-xs text-slate-300">
+              Bu <b class="text-red-400">son onay adımıdır</b>. <b class="text-white">${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-red-400">${currentTournament.id}</span>) turnuvası, çekilen tüm kuralar, gruplar, puan durumları ve maç sonuçları kalıcı olarak silinecektir.
+            </p>
+            <div class="p-3 rounded-xl bg-red-950/45 border border-red-500/50 text-red-200 text-xs font-semibold">
+              <i class="fa-solid fa-circle-exclamation text-red-400 mr-1"></i> Dikkat: Bu işlem kesinlikle geri alınamaz!
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Vazgeç</button>
+          <button onclick="executeDeleteTournamentForAll()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold">2. Onay: Evet, Herkesten Sil</button>
         `
       );
     };
