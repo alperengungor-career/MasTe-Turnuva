@@ -684,8 +684,8 @@ service cloud.firestore {
 
       // Maç güncelleme:
       // - Yönetici tüm maç alanlarını güncelleyebilir
-      // - Hakemler ise yapısal alanları (p1Id, p2Id, groupId, round, tournamentId) değiştirmeden
-      //   yalnızca skor, hakem isteği ve aktif oturum alanlarını güncelleyebilir
+      // - Oturum açmış hakemler ise yapısal alanları (tournamentId, p1Id, p2Id, stage, groupId, round)
+      //   değiştirmeden refRequest (onay isteği/iptali) ve aktif skor alanlarını güncelleyebilir
       allow update: if isSignedIn() && (
         isTournamentAdmin(
           get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId)).data
@@ -1421,6 +1421,10 @@ service cloud.firestore {
 
     window.cancelMyRefereeRequest = async function(matchId) {
       if (!currentTournament) return;
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
       pendingRefereeMatchId = null;
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`), {
@@ -1430,9 +1434,52 @@ service cloud.firestore {
         showToast('Yönetici onay isteği iptal edildi.', 'info');
         renderMatchesTab();
       } catch (err) {
-        console.error(err);
+        console.error('cancelMyRefereeRequest hatası:', err);
+        handleRefereeWriteError(err, 'İstek iptal edilirken hata oluştu.');
       }
     };
+
+    async function ensureFirebaseAuth() {
+      if (!db || !auth) return false;
+      try {
+        if (!auth.currentUser) {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        } else {
+          currentUser = auth.currentUser;
+        }
+        return Boolean(currentUser);
+      } catch (e) {
+        console.error('Firebase anonim oturum hatası:', e);
+        return false;
+      }
+    }
+
+    function handleRefereeWriteError(err, fallbackMsg) {
+      const code = err && err.code ? String(err.code) : '';
+      if (code === 'permission-denied') {
+        showToast('Yetki hatası (permission-denied): Firebase Console > Firestore Rules kurallarını güncelleyin.', 'error');
+        openModal(
+          'Firestore Yetki Hatası (permission-denied)',
+          `
+            <div class="space-y-3 text-left text-xs text-slate-300">
+              <p>
+                Farklı cihazlardan hakem onay isteği gönderilebilmesi için <b>Firebase Console &gt; Firestore Database &gt; Rules</b> ayarlarının güncellenmesi gerekiyor.
+              </p>
+              <div class="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200">
+                <i class="fa-solid fa-circle-info text-amber-400 mr-1"></i> Turnuva yöneticisi kendi cihazından <b>Oyuncular &amp; Kura &gt; Firestore Kuralları</b> butonuna basarak güncel kuralları kopyalayıp Firebase Console'a yapıştırmalıdır.
+              </div>
+            </div>
+          `,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Kapat</button>
+            <button onclick="openFirestoreRulesModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold"><i class="fa-solid fa-file-shield mr-1"></i> Kuralları Görüntüle</button>
+          `
+        );
+        return;
+      }
+      showToast(code ? `${fallbackMsg} (${code})` : fallbackMsg, 'error');
+    }
 
     function checkPendingRefereeApproval() {
       if (currentRole !== 'referee' || !currentTournament) return;
@@ -3186,6 +3233,11 @@ service cloud.firestore {
       }
       closeModal();
 
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.', 'error');
+        return;
+      }
+
       if (currentRole === 'referee') {
         try {
           const matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`);
@@ -3199,20 +3251,21 @@ service cloud.firestore {
             showToast('Bu maç için zaten başka bir hakem yönetici onayı bekliyor.', 'warning');
             return;
           }
+          const cleanReq = {
+            sessionId: String(DEVICE_SESSION_ID),
+            refereeName: String(finalRefereeName),
+            requestedAt: Date.now()
+          };
           await updateDoc(matchDocRef, {
-            refRequest: {
-              sessionId: DEVICE_SESSION_ID,
-              refereeName: finalRefereeName,
-              requestedAt: Date.now()
-            },
+            refRequest: cleanReq,
             updatedAt: Date.now()
           });
           pendingRefereeMatchId = matchId;
           showToast('Yönetici onayı istendi. Onay beklenirken sayfalarda gezinebilirsiniz.', 'info');
           renderMatchesTab();
         } catch (err) {
-          console.error(err);
-          showToast('Onay isteği gönderilirken hata oluştu.', 'error');
+          console.error('confirmTakeoverReferee isteği hatası:', err);
+          handleRefereeWriteError(err, 'Onay isteği gönderilirken hata oluştu.');
         }
         return;
       }
@@ -3326,10 +3379,15 @@ service cloud.firestore {
         }
         return;
       }
-      const initialServer = document.getElementById('pm-server').value;
+      const initialServer = document.getElementById('pm-server').value === 'p2' ? 'p2' : 'p1';
       const setsToWin = parseInt(document.getElementById('pm-sets').value) || 2;
       const pointsToWin = Math.max(3, parseInt(document.getElementById('pm-pts').value) || 11);
       closeModal();
+
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.', 'error');
+        return;
+      }
 
       if (currentRole === 'referee') {
         try {
@@ -3344,23 +3402,24 @@ service cloud.firestore {
             showToast('Bu maç için zaten başka bir hakem yönetici onayı bekliyor.', 'warning');
             return;
           }
+          const cleanReq = {
+            sessionId: String(DEVICE_SESSION_ID),
+            refereeName: String(refereeName),
+            initialServer: String(initialServer),
+            setsToWin: Number(setsToWin),
+            pointsToWin: Number(pointsToWin),
+            requestedAt: Date.now()
+          };
           await updateDoc(matchDocRef, {
-            refRequest: {
-              sessionId: DEVICE_SESSION_ID,
-              refereeName,
-              initialServer,
-              setsToWin,
-              pointsToWin,
-              requestedAt: Date.now()
-            },
+            refRequest: cleanReq,
             updatedAt: Date.now()
           });
           pendingRefereeMatchId = matchId;
           showToast('Yönetici onayı istendi. Onay beklenirken sayfalarda gezinebilirsiniz.', 'info');
           renderMatchesTab();
         } catch (err) {
-          console.error(err);
-          showToast('Onay isteği gönderilirken hata oluştu.', 'error');
+          console.error('startConfiguredTournamentMatch isteği hatası:', err);
+          handleRefereeWriteError(err, 'Onay isteği gönderilirken hata oluştu.');
         }
         return;
       }
@@ -6563,6 +6622,7 @@ service cloud.firestore {
 
     async function syncLiveScoreToFirestore() {
       if (!sbState || sbState.mode !== 'tournament' || !currentTournament) return;
+      if (!(await ensureFirebaseAuth())) return;
       const m = tournamentMatches[sbState.matchId];
       if (!m) return;
       const now = Date.now();
