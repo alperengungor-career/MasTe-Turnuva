@@ -476,8 +476,6 @@
     let matchesControlsSignature = '';
     let viewedGroupRound = null;
     let playerDraftText = '';
-    let pendingRefereeMatchId = null;
-    const notifiedRequestKeys = new Set();
     const notifiedDeleteRequestKeys = new Set();
 
     let sbState = null;
@@ -590,6 +588,14 @@
         .replace(/[<>]/g, '')
         .trim()
         .slice(0, maxLen);
+    }
+
+    function sanitizeTableNumber(val) {
+      const raw = String(val ?? '').trim();
+      if (!/^\d+$/.test(raw)) return '';
+      const num = parseInt(raw, 10);
+      if (!Number.isFinite(num) || num < 1 || num > 999) return '';
+      return String(num);
     }
 
     function getVerifiedHashesMap() {
@@ -745,7 +751,7 @@ service cloud.firestore {
       // Maç güncelleme:
       // - Yönetici tüm maç alanlarını güncelleyebilir
       // - Oturum açmış hakemler ise yapısal alanları (tournamentId, p1Id, p2Id, stage, groupId, round)
-      //   değiştirmeden refRequest (onay isteği/iptali) ve aktif skor alanlarını güncelleyebilir
+      //   değiştirmeden maç yönetimi ve aktif skor alanlarını güncelleyebilir
       allow update: if isSignedIn() && (
         isTournamentAdmin(
           get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId)).data
@@ -773,7 +779,7 @@ service cloud.firestore {
             <ul class="list-disc pl-4 mt-1.5 space-y-1 text-[11px] text-slate-300">
               <li>Düz metin PIN yazılmasını sunucu düzeyinde engeller (yalnızca SHA-256 hash kabul eder).</li>
               <li>Turnuvayı kalıcı silme (<code>delete</code>) yetkisini yalnızca turnuvayı ilk kuran <b>Asıl Kurucu (creatorUid)</b> hesabına sınırlar.</li>
-              <li>Diğer yöneticiler <code>deleteRequest</code> ile silme onayı talep edebilir; hakemler ise maç yapısını değiştirmeden skor/onay isteği gönderebilir.</li>
+              <li>Diğer yöneticiler <code>deleteRequest</code> ile silme onayı talep edebilir; hakemler ise maç yapısını değiştirmeden maçı doğrudan yönetebilir.</li>
             </ul>
           </div>
           <pre id="firestore-rules-code" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[10.5px] font-mono text-emerald-300 overflow-x-auto max-h-64 leading-relaxed select-all">${escapeHtml(PRODUCTION_FIRESTORE_RULES)}</pre>
@@ -1267,7 +1273,7 @@ service cloud.firestore {
             showToast('Telefon gerçek bildirimleri aktif edildi!', 'success');
             sendRawSystemNotification(
               'MasTe Turnuva — Bildirimler Aktif',
-              'Hakemlerden gelen maç yönetimi ve silme onay istekleri artık telefonunuza bildirim olarak düşecek.',
+              'Turnuva silme onay istekleri artık telefonunuza bildirim olarak düşecek.',
               'maste-admin-notif-ready'
             );
           }
@@ -1288,7 +1294,7 @@ service cloud.firestore {
           showToast('Telefon uygulama bildirimleri aktif edildi!', 'success');
           sendRawSystemNotification(
             'MasTe Turnuva — Bildirimler Aktif',
-            'Hakemlerden gelen maç yönetimi ve turnuva silme onay istekleri artık telefonunuza bildirim olarak düşecek.',
+            'Turnuva silme onay istekleri artık telefonunuza bildirim olarak düşecek.',
             'maste-test-notif'
           );
         } else if (perm === 'denied') {
@@ -1346,19 +1352,6 @@ service cloud.firestore {
       }
     }
 
-    function sendBrowserNotificationForRequest(tName, m, req) {
-      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      const key = `${m.tournamentId}_${m.id}_${req.requestedAt || req.sessionId}`;
-      if (notifiedRequestKeys.has(key)) return;
-      notifiedRequestKeys.add(key);
-
-      const p1 = m.p1Id ? resolvePlayerName(allTournaments.find(t => t.id === m.tournamentId) || currentTournament, m.p1Id, m.p1Name) : (m.p1Name || 'Oyuncu 1');
-      const p2 = m.p2Id ? resolvePlayerName(allTournaments.find(t => t.id === m.tournamentId) || currentTournament, m.p2Id, m.p2Name) : (m.p2Name || 'Oyuncu 2');
-      const title = `MasTe Turnuva — Hakem Onayı (${tName})`;
-      const bodyText = `${req.refereeName} hakemi "${p1} vs ${p2}" maçını yönetmek için onay istiyor.`;
-      sendRawSystemNotification(title, bodyText, key);
-    }
-
     function sendBrowserNotificationForDeleteRequest(t, delReq) {
       if (!t || !delReq || !isOriginalCreatorDevice(t)) return;
       const key = `del_${t.id}_${delReq.requestedAt || delReq.requestedBySessionId || delReq.requestedByDeviceId}`;
@@ -1390,44 +1383,19 @@ service cloud.firestore {
       return list;
     }
 
-    function getAdminPendingRequests() {
-      const savedRoles = getSavedRolesMap();
-      const adminTournamentIds = new Set(
-        Object.keys(savedRoles).filter(tid => savedRoles[tid] === 'admin')
-      );
-      if (currentTournament && currentRole === 'admin') {
-        adminTournamentIds.add(currentTournament.id);
-      }
-
-      const list = [];
-      Object.values(allMatchesWatcher).forEach(m => {
-        if (!m || m.status === 'completed' || m.status === 'cancelled') return;
-        const req = m.refRequest && m.refRequest.sessionId ? m.refRequest : null;
-        if (!req) return;
-        if (!adminTournamentIds.has(m.tournamentId)) return;
-        const tObj = allTournaments.find(t => t.id === m.tournamentId) || (currentTournament?.id === m.tournamentId ? currentTournament : null);
-        if (tObj && !isStoredRoleStillValidForTournament(tObj, 'admin')) return;
-        const tName = tObj ? tObj.name : m.tournamentId;
-        list.push({ match: m, req, tName });
-      });
-      return list;
-    }
-
     function renderAdminTopRequestBanner() {
       const bannerEl = document.getElementById('admin-top-request-banner');
       if (!bannerEl) return;
 
       const deleteRequests = getAdminPendingDeleteRequests();
-      const requests = getAdminPendingRequests();
 
-      if (deleteRequests.length === 0 && requests.length === 0) {
+      if (deleteRequests.length === 0) {
         bannerEl.classList.add('hidden');
         bannerEl.innerHTML = '';
         return;
       }
 
       deleteRequests.forEach(item => sendBrowserNotificationForDeleteRequest(item.tournament, item.delReq));
-      requests.forEach(item => sendBrowserNotificationForRequest(item.tName, item.match, item.req));
 
       bannerEl.classList.remove('hidden');
 
@@ -1452,105 +1420,8 @@ service cloud.firestore {
         </div>
       `).join('');
 
-      const requestsHtml = requests.map(({ match: m, req, tName }) => {
-        const p1 = m.p1Name || 'Oyuncu 1';
-        const p2 = m.p2Name || 'Oyuncu 2';
-        return `
-          <div class="bg-slate-900/95 backdrop-blur-md border-2 border-amber-400/80 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2.5">
-            <div class="min-w-0 flex-1">
-              <div class="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <i class="fa-solid fa-bell animate-bounce"></i> Hakem Onayı • ${escapeHtml(tName)}
-              </div>
-              <div class="text-xs font-extrabold text-white truncate mt-0.5">${escapeHtml(req.refereeName)}</div>
-              <div class="text-[11px] text-slate-300 truncate">${escapeHtml(p1)} vs ${escapeHtml(p2)}</div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="approveRefereeRequest('${m.tournamentId}', '${m.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-colors">
-                Onayla
-              </button>
-              <button onclick="rejectRefereeRequest('${m.tournamentId}', '${m.id}')" class="px-2.5 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 text-red-300 border border-red-500/40 text-xs font-bold transition-colors">
-                Reddet
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      bannerEl.innerHTML = deleteRequestsHtml + requestsHtml;
+      bannerEl.innerHTML = deleteRequestsHtml;
     }
-
-    window.approveRefereeRequest = async function(tId, matchId) {
-      const tObj = (currentTournament?.id === tId ? currentTournament : null) || allTournaments.find(x => x.id === tId);
-      if (tObj && !isStoredRoleStillValidForTournament(tObj, 'admin')) {
-        showToast('Bu işlem için geçerli Yönetici PIN doğrulaması gereklidir.', 'error');
-        return;
-      }
-      const m = (currentTournament?.id === tId ? tournamentMatches[matchId] : null) || allMatchesWatcher[`${tId}_${matchId}`];
-      if (!m || !m.refRequest) return;
-      const req = m.refRequest;
-      const safeRefName = sanitizeTextInput(req.refereeName, 40) || 'Hakem';
-      const updatedHistory = getMatchRefereesList(m);
-      if (safeRefName && !updatedHistory.some(x => x.toLocaleLowerCase('tr-TR') === safeRefName.toLocaleLowerCase('tr-TR'))) {
-        updatedHistory.push(safeRefName);
-      }
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
-          status: 'live',
-          refereeName: safeRefName,
-          refereeHistory: updatedHistory,
-          initialServer: req.initialServer || m.initialServer || 'p1',
-          setsToWin: req.setsToWin || m.setsToWin || 2,
-          pointsToWin: req.pointsToWin || m.pointsToWin || 11,
-          approvedRefSessionId: req.sessionId,
-          activeRefSessionId: req.sessionId,
-          refHeartbeatAt: Date.now(),
-          refRequest: null,
-          updatedAt: Date.now()
-        });
-        showToast(`${safeRefName} için maç onaylandı!`, 'success');
-      } catch (err) {
-        console.error(err);
-        showToast('Onay verilirken hata oluştu.', 'error');
-      }
-    };
-
-    window.rejectRefereeRequest = async function(tId, matchId) {
-      const tObj = (currentTournament?.id === tId ? currentTournament : null) || allTournaments.find(x => x.id === tId);
-      if (tObj && !isStoredRoleStillValidForTournament(tObj, 'admin')) {
-        showToast('Bu işlem için geçerli Yönetici PIN doğrulaması gereklidir.', 'error');
-        return;
-      }
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${matchId}`), {
-          refRequest: null,
-          updatedAt: Date.now()
-        });
-        showToast('Hakem isteği reddedildi.', 'info');
-      } catch (err) {
-        console.error(err);
-        showToast('İstek reddedilirken hata oluştu.', 'error');
-      }
-    };
-
-    window.cancelMyRefereeRequest = async function(matchId) {
-      if (!currentTournament) return;
-      if (!(await ensureFirebaseAuth())) {
-        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
-        return;
-      }
-      pendingRefereeMatchId = null;
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`), {
-          refRequest: null,
-          updatedAt: Date.now()
-        });
-        showToast('Yönetici onay isteği iptal edildi.', 'info');
-        renderMatchesTab();
-      } catch (err) {
-        console.error('cancelMyRefereeRequest hatası:', err);
-        handleRefereeWriteError(err, 'İstek iptal edilirken hata oluştu.');
-      }
-    };
 
     async function ensureFirebaseAuth() {
       if (!db || !auth) return false;
@@ -1577,7 +1448,7 @@ service cloud.firestore {
           `
             <div class="space-y-3 text-left text-xs text-slate-300">
               <p>
-                Farklı cihazlardan hakem onay isteği gönderilebilmesi için <b>Firebase Console &gt; Firestore Database &gt; Rules</b> ayarlarının güncellenmesi gerekiyor.
+                Farklı cihazlardan hakem işlemi yapılabilmesi için <b>Firebase Console &gt; Firestore Database &gt; Rules</b> ayarlarının güncellenmesi gerekiyor.
               </p>
               <div class="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200">
                 <i class="fa-solid fa-circle-info text-amber-400 mr-1"></i> Turnuva yöneticisi kendi cihazından <b>Oyuncular &amp; Kura &gt; Firestore Kuralları</b> butonuna basarak güncel kuralları kopyalayıp Firebase Console'a yapıştırmalıdır.
@@ -1592,28 +1463,6 @@ service cloud.firestore {
         return;
       }
       showToast(code ? `${fallbackMsg} (${code})` : fallbackMsg, 'error');
-    }
-
-    function checkPendingRefereeApproval() {
-      if (currentRole !== 'referee' || !currentTournament) return;
-      const approvedMatch = Object.values(tournamentMatches).find(
-        m => m.status === 'live' && m.approvedRefSessionId === DEVICE_SESSION_ID && (!sbState || sbState.matchId !== m.id)
-      );
-      if (approvedMatch) {
-        if (pendingRefereeMatchId === approvedMatch.id) {
-          pendingRefereeMatchId = null;
-          showToast('Yönetici onayladı! Skor tabelası açılıyor...', 'success');
-          launchTournamentScoreboard(approvedMatch.id, approvedMatch);
-        }
-        return;
-      }
-      if (pendingRefereeMatchId) {
-        const pm = tournamentMatches[pendingRefereeMatchId];
-        if (!pm || (!pm.refRequest && pm.approvedRefSessionId !== DEVICE_SESSION_ID)) {
-          pendingRefereeMatchId = null;
-          showToast('Yönetici isteği reddetti veya maç durumu değişti.', 'warning');
-        }
-      }
     }
 
     // ==========================================
@@ -2016,7 +1865,6 @@ service cloud.firestore {
       isMatchSearchComposing = false;
       matchesControlsSignature = '';
       playerDraftText = '';
-      pendingRefereeMatchId = null;
       bracketViewport.userAdjusted = false;
       document.getElementById('view-home').classList.add('hidden');
       document.getElementById('view-tournament').classList.remove('hidden');
@@ -2055,7 +1903,7 @@ service cloud.firestore {
         tournamentMatches = map;
         if (sbState && sbState.mode === 'tournament') {
           const liveM = map[sbState.matchId];
-          const wasRevoked = !liveM || liveM.status !== 'live' || (currentRole === 'referee' && liveM.activeRefSessionId !== DEVICE_SESSION_ID && liveM.approvedRefSessionId !== DEVICE_SESSION_ID);
+          const wasRevoked = !liveM || liveM.status !== 'live' || ((currentRole === 'referee' || currentRole === 'admin') && liveM.activeRefSessionId && liveM.activeRefSessionId !== DEVICE_SESSION_ID);
           if (wasRevoked) {
             stopScoreboardHeartbeat();
             document.getElementById('view-scoreboard').classList.add('hidden');
@@ -2067,7 +1915,6 @@ service cloud.firestore {
         }
         if (currentTournament) {
           renderTournamentUI();
-          checkPendingRefereeApproval();
           renderAdminTopRequestBanner();
         }
       }, (err) => console.error("Maç dinleme hatası:", err));
@@ -2084,7 +1931,6 @@ service cloud.firestore {
       currentTournament = null;
       tournamentMatches = {};
       viewedGroupRound = null;
-      pendingRefereeMatchId = null;
       matchesControlsSignature = '';
       document.getElementById('view-tournament').classList.add('hidden');
       document.getElementById('view-home').classList.remove('hidden');
@@ -2686,11 +2532,6 @@ service cloud.firestore {
         matchDayFilter = 'all';
       }
 
-      const myPendingReqMatch = (currentRole === 'referee' && pendingRefereeMatchId)
-        ? tournamentMatches[pendingRefereeMatchId]
-        : null;
-      const hasRefBanner = Boolean(myPendingReqMatch && myPendingReqMatch.refRequest && myPendingReqMatch.refRequest.sessionId === DEVICE_SESSION_ID);
-
       const allTournamentPlayers = [
         ...(currentTournament?.players || []),
         ...(currentTournament?.removedPlayers || [])
@@ -2703,8 +2544,6 @@ service cloud.firestore {
         groupFilter: matchGroupFilter,
         dayFilter: matchDayFilter,
         hasLiveMatches,
-        hasRefBanner,
-        pendingReqId: hasRefBanner ? myPendingReqMatch.id : null,
         roundsCount: rounds.length,
         days: uniqueDayEntries,
         hasUnscheduled,
@@ -2767,20 +2606,6 @@ service cloud.firestore {
         return `<button onclick="setMatchStatusFilter('${b.id}')" class="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-colors inline-flex items-center gap-1 sm:gap-1.5 ${btnClass}">${dotHtml}<span>${b.label}</span></button>`;
       }).join('');
 
-      const refereeWaitingBannerHtml = hasRefBanner
-        ? `
-          <div class="bg-amber-950/60 border border-amber-500/50 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs text-amber-100 flex items-center gap-2">
-              <i class="fa-solid fa-hourglass-half text-amber-400 animate-pulse"></i>
-              <span><b>${escapeHtml(myPendingReqMatch.p1Name)} vs ${escapeHtml(myPendingReqMatch.p2Name)}</b> maçı için yönetici onayı bekleniyor. Onaylanana kadar diğer sekmelerde gezinebilirsiniz.</span>
-            </div>
-            <button onclick="cancelMyRefereeRequest('${myPendingReqMatch.id}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
-              İsteği İptal Et
-            </button>
-          </div>
-        `
-        : '';
-
       const playerSuggestionsHtml = allTournamentPlayers.length > 0
         ? `<datalist id="match-player-suggestions">${allTournamentPlayers.map(p => `<option value="${escapeHtml(p.name)}"></option>`).join('')}</datalist>`
         : '';
@@ -2788,7 +2613,6 @@ service cloud.firestore {
       const hasQuery = Boolean((matchPlayerQuery || '').length > 0);
 
       container.innerHTML = `
-        ${refereeWaitingBannerHtml}
         <div class="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 bg-slate-900/60 border border-slate-800/80 rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5">
           <div class="flex flex-wrap items-center gap-0.5 sm:gap-1">
             ${statusButtonsHtml}
@@ -2910,6 +2734,10 @@ service cloud.firestore {
         : (canEditDay
           ? `<button onclick="openSingleMatchDayModal('${m.id}')" class="px-1.5 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-sky-300 border border-slate-700 text-[9px] font-semibold inline-flex items-center gap-0.5 transition-colors" title="Maç günü belirle"><i class="fa-regular fa-calendar-plus"></i>Gün</button>`
           : '');
+      const cleanTableNum = sanitizeTableNumber(m.tableNumber);
+      const tableBadgeHtml = cleanTableNum
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-indigo-950/70 text-indigo-300 border border-indigo-500/35 text-[9px] font-bold">Masa ${escapeHtml(cleanTableNum)}</span>`
+        : '';
       const refList = getMatchRefereesList(m);
       const currentRefDisplayName = (m.refereeName || m.tableNo || '').trim();
       let refBadgeHtml = '';
@@ -2931,9 +2759,6 @@ service cloud.firestore {
         : `<span class="px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-400 text-[9px] font-bold">SIRADAKİ</span>`;
 
       const setHistoryText = (m.setHistory || []).map(s => `${s.p1}-${s.p2}`).join(' • ');
-      const req = m.refRequest && m.refRequest.sessionId ? m.refRequest : null;
-      const isMyPendingReq = req && req.sessionId === DEVICE_SESSION_ID;
-      const isApprovedForThisDevice = m.approvedRefSessionId && m.approvedRefSessionId === DEVICE_SESSION_ID;
       const hasActiveRef = m.status === 'live' && Boolean(m.activeRefSessionId) && ((Date.now() - (m.refHeartbeatAt || m.updatedAt || 0)) < LOCK_TIMEOUT_MS);
 
       let actionHtml = '';
@@ -2980,26 +2805,7 @@ service cloud.firestore {
             `;
           }
         } else if (currentRole === 'referee') {
-          if (isMyPendingReq) {
-            actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <div class="flex-1 py-1 px-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center justify-center gap-1">
-                  <i class="fa-solid fa-hourglass-half animate-pulse"></i> Onay Bekleniyor...
-                </div>
-                <button onclick="cancelMyRefereeRequest('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold" title="İsteği İptal Et">
-                  İptal
-                </button>
-              </div>
-            `;
-          } else if (req) {
-            actionHtml = `
-              <div class="flex items-center gap-1.5">
-                <button disabled class="flex-1 py-1 px-2 rounded-lg bg-slate-800/90 text-slate-400 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed truncate">
-                  <i class="fa-solid fa-clock text-amber-400 shrink-0"></i> <span class="truncate">${escapeHtml(req.refereeName)} Onay Bekliyor</span>
-                </button>
-              </div>
-            `;
-          } else if (m.status === 'pending') {
+          if (m.status === 'pending') {
             actionHtml = `
               <div class="flex items-center gap-1.5">
                 <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
@@ -3016,19 +2822,11 @@ service cloud.firestore {
                   </button>
                 </div>
               `;
-            } else if (isApprovedForThisDevice) {
-              actionHtml = `
-                <div class="flex items-center gap-1.5">
-                  <button onclick="launchTournamentScoreboard('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors">
-                    <i class="fa-solid fa-tablet-screen-button text-[10px]"></i> Skor Tabelası
-                  </button>
-                </div>
-              `;
             } else {
               actionHtml = `
                 <div class="flex items-center gap-1.5">
                   <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
-                    <i class="fa-solid fa-user-check text-[10px] shrink-0"></i> <span>Hakem Çıktı. Devralmak İçin İste</span>
+                    <i class="fa-solid fa-tablet-screen-button text-[10px] shrink-0"></i> <span>${hasActiveRef ? 'Skor Tabelası' : 'Hakem çıktı. Maçı devral'}</span>
                   </button>
                 </div>
               `;
@@ -3045,6 +2843,7 @@ service cloud.firestore {
             </span>
             <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
               ${dayBadgeHtml}
+              ${tableBadgeHtml}
               ${refBadgeHtml}
               ${m.isReplacement ? `<span class="px-1 py-0 rounded-full bg-amber-500/15 text-amber-300 text-[8.5px] font-bold">Telafi</span>` : ''}
               ${statusBadge}
@@ -3297,12 +3096,17 @@ service cloud.firestore {
         return;
       }
       const existingRef = (m.refereeName || m.tableNo || '').trim();
-      const isRefRole = currentRole === 'referee';
+      const existingTable = sanitizeTableNumber(m.tableNumber);
       const body = `
         <div class="space-y-3.5 text-left">
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
             <div class="text-sm font-extrabold text-white">${escapeHtml(m.p1Name)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(m.p2Name)}</div>
             <div class="text-xs text-slate-400 mt-1">Skor: <b class="text-white">${m.p1Sets || 0} - ${m.p2Sets || 0}</b> (${m.currentP1Score || 0} - ${m.currentP2Score || 0})</div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Masa Numarası <span class="text-red-400">*</span></label>
+            <input id="takeover-table-input" type="number" min="1" max="999" step="1" inputmode="numeric" required placeholder="Örn: 1" value="${escapeHtml(existingTable)}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
           </div>
 
           ${existingRef ? `
@@ -3312,31 +3116,41 @@ service cloud.firestore {
                 <div class="font-extrabold text-white text-sm mt-0.5">${escapeHtml(existingRef)}</div>
               </div>
               <button onclick="confirmTakeoverReferee('${matchId}', true)" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shrink-0 transition-colors">
-                ${isRefRole ? 'Onay İste (Aynı Hakem)' : 'Evet, Devam Et'}
+                Evet, Devam Et
               </button>
             </div>
           ` : ''}
 
           <div>
-            <label class="block text-xs font-bold text-slate-400 mb-1">${existingRef ? 'Yeni Hakem Devralıyorsa Adı' : 'Hakem Adı'}</label>
+            <label class="block text-xs font-bold text-slate-400 mb-1">${existingRef ? 'Yeni Hakem Devralıyorsa Adı' : 'Hakem Adı <span class="text-red-400">*</span>'}</label>
             <input id="takeover-ref-input" type="text" maxlength="40" placeholder="Hakem adını yazın..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
           </div>
-          ${isRefRole ? `<div class="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5"><i class="fa-solid fa-shield-halved mr-1"></i> Yönetici onayladığında skor tabelası otomatik açılacaktır.</div>` : ''}
         </div>
       `;
       const actions = `
         <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
         <button onclick="confirmTakeoverReferee('${matchId}', false)" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">
-          ${isRefRole ? 'Yönetici Onayı İste' : 'Yeni Hakemle Devral'}
+          ${existingRef ? 'Yeni Hakemle Devral' : 'Maçı Devral & Başlat'}
         </button>
       `;
-      openModal(isRefRole ? 'Devralmak İçin Yönetici Onayı' : 'Hakem Adı Onayı', body, actions);
+      openModal('Hakem & Masa Onayı', body, actions);
     };
 
     window.confirmTakeoverReferee = async function(matchId, keepExisting = false) {
       if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m || !currentTournament) return;
+      const tableInputEl = document.getElementById('takeover-table-input');
+      const finalTableNumber = sanitizeTableNumber(tableInputEl ? tableInputEl.value : '');
+      if (!finalTableNumber) {
+        showToast('Lütfen geçerli bir Masa Numarası girin.', 'warning');
+        if (tableInputEl) {
+          tableInputEl.classList.add('border-red-500');
+          tableInputEl.focus();
+        }
+        return;
+      }
+
       const existingRef = sanitizeTextInput(m.refereeName || m.tableNo || '', 40);
       const inputEl = document.getElementById('takeover-ref-input');
       const newName = sanitizeTextInput(inputEl ? inputEl.value : '', 40);
@@ -3354,38 +3168,6 @@ service cloud.firestore {
 
       if (!(await ensureFirebaseAuth())) {
         showToast('Sunucu oturumu doğrulanamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.', 'error');
-        return;
-      }
-
-      if (currentRole === 'referee') {
-        try {
-          const matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`);
-          const latestSnap = await getDoc(matchDocRef);
-          const latestMatch = latestSnap.exists() ? latestSnap.data() : m;
-          if (isMatchLockedByOther(latestMatch)) {
-            showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
-            return;
-          }
-          if (latestMatch.refRequest && latestMatch.refRequest.sessionId && latestMatch.refRequest.sessionId !== DEVICE_SESSION_ID) {
-            showToast('Bu maç için zaten başka bir hakem yönetici onayı bekliyor.', 'warning');
-            return;
-          }
-          const cleanReq = {
-            sessionId: String(DEVICE_SESSION_ID),
-            refereeName: String(finalRefereeName),
-            requestedAt: Date.now()
-          };
-          await updateDoc(matchDocRef, {
-            refRequest: cleanReq,
-            updatedAt: Date.now()
-          });
-          pendingRefereeMatchId = matchId;
-          showToast('Yönetici onayı istendi. Onay beklenirken sayfalarda gezinebilirsiniz.', 'info');
-          renderMatchesTab();
-        } catch (err) {
-          console.error('confirmTakeoverReferee isteği hatası:', err);
-          handleRefereeWriteError(err, 'Onay isteği gönderilirken hata oluştu.');
-        }
         return;
       }
 
@@ -3410,6 +3192,7 @@ service cloud.firestore {
           status: 'live',
           refereeName: finalRefereeName,
           refereeHistory: updatedHistory,
+          tableNumber: finalTableNumber,
           tableNo: '',
           refRequest: null,
           approvedRefSessionId: DEVICE_SESSION_ID,
@@ -3424,7 +3207,7 @@ service cloud.firestore {
         await launchTournamentScoreboard(matchId, updated);
       } catch (err) {
         console.error(err);
-        showToast('Maç devralınırken hata oluştu.', 'error');
+        handleRefereeWriteError(err, 'Maç devralınırken hata oluştu.');
       }
     };
 
@@ -3440,29 +3223,33 @@ service cloud.firestore {
         showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
         return;
       }
-      const isRefRole = currentRole === 'referee';
+      const existingTable = sanitizeTableNumber(m.tableNumber);
       const body = `
         <div class="space-y-3 text-left">
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
             <div class="text-sm font-extrabold text-white">${escapeHtml(m.p1Name)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(m.p2Name)}</div>
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="col-span-2">
               <label class="block text-xs font-bold text-slate-400 mb-1">Hakem Adı <span class="text-red-400">*</span></label>
               <input id="pm-referee" type="text" maxlength="40" required placeholder="Örn: Ahmet Yılmaz" value="${escapeHtml(m.refereeName || m.tableNo || '')}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500" />
             </div>
             <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">Masa No <span class="text-red-400">*</span></label>
+              <input id="pm-table" type="number" min="1" max="999" step="1" inputmode="numeric" required placeholder="1" value="${escapeHtml(existingTable)}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
               <label class="block text-xs font-bold text-slate-400 mb-1">İlk Servis</label>
-              <select id="pm-server" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none">
+              <select id="pm-server" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white outline-none">
                 <option value="p1">${escapeHtml(m.p1Name)}</option>
                 <option value="p2">${escapeHtml(m.p2Name)}</option>
               </select>
             </div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-400 mb-1">Maç Formatı</label>
-              <select id="pm-sets" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none">
+              <select id="pm-sets" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white outline-none">
                 <option value="1" ${(m.setsToWin || 2) === 1 ? 'selected' : ''}>1 Set (1 alan)</option>
                 <option value="2" ${(m.setsToWin || 2) === 2 ? 'selected' : ''}>3 Set (2 alan)</option>
                 <option value="3" ${(m.setsToWin || 2) === 3 ? 'selected' : ''}>5 Set (3 alan)</option>
@@ -3470,18 +3257,17 @@ service cloud.firestore {
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-400 mb-1">Set Bitiş Sayısı</label>
-              <input id="pm-pts" type="number" min="3" max="50" value="${m.pointsToWin || 11}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+              <label class="block text-xs font-bold text-slate-400 mb-1">Set Sayısı</label>
+              <input id="pm-pts" type="number" min="3" max="50" value="${m.pointsToWin || 11}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white outline-none" />
             </div>
           </div>
-          ${isRefRole ? `<div class="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5"><i class="fa-solid fa-shield-halved mr-1"></i> Yönetici onayladığında skor tabelası otomatik açılacaktır.</div>` : ''}
         </div>
       `;
       const actions = `
         <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
-        <button onclick="startConfiguredTournamentMatch('${matchId}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">${isRefRole ? 'Yönetici Onayı İste' : 'Başlat & Skor Tabelası'}</button>
+        <button onclick="startConfiguredTournamentMatch('${matchId}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">Başlat & Skor Tabelası</button>
       `;
-      openModal(isRefRole ? 'Maç Yönetimi İçin Onay İste' : 'Maç Başlangıç Ayarları', body, actions);
+      openModal('Maç Başlangıç Ayarları', body, actions);
     };
 
     window.startConfiguredTournamentMatch = async function(matchId) {
@@ -3498,6 +3284,16 @@ service cloud.firestore {
         }
         return;
       }
+      const tableInput = document.getElementById('pm-table');
+      const tableNumber = sanitizeTableNumber(tableInput ? tableInput.value : '');
+      if (!tableNumber) {
+        showToast('Lütfen geçerli bir Masa Numarası girin.', 'warning');
+        if (tableInput) {
+          tableInput.classList.add('border-red-500');
+          tableInput.focus();
+        }
+        return;
+      }
       const initialServer = document.getElementById('pm-server').value === 'p2' ? 'p2' : 'p1';
       const setsToWin = parseInt(document.getElementById('pm-sets').value) || 2;
       const pointsToWin = Math.max(3, parseInt(document.getElementById('pm-pts').value) || 11);
@@ -3505,41 +3301,6 @@ service cloud.firestore {
 
       if (!(await ensureFirebaseAuth())) {
         showToast('Sunucu oturumu doğrulanamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.', 'error');
-        return;
-      }
-
-      if (currentRole === 'referee') {
-        try {
-          const matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`);
-          const latestSnap = await getDoc(matchDocRef);
-          const latestMatch = latestSnap.exists() ? latestSnap.data() : m;
-          if (latestMatch.status !== 'pending') {
-            showToast('Bu maç zaten başlatıldı.', 'warning');
-            return;
-          }
-          if (latestMatch.refRequest && latestMatch.refRequest.sessionId && latestMatch.refRequest.sessionId !== DEVICE_SESSION_ID) {
-            showToast('Bu maç için zaten başka bir hakem yönetici onayı bekliyor.', 'warning');
-            return;
-          }
-          const cleanReq = {
-            sessionId: String(DEVICE_SESSION_ID),
-            refereeName: String(refereeName),
-            initialServer: String(initialServer),
-            setsToWin: Number(setsToWin),
-            pointsToWin: Number(pointsToWin),
-            requestedAt: Date.now()
-          };
-          await updateDoc(matchDocRef, {
-            refRequest: cleanReq,
-            updatedAt: Date.now()
-          });
-          pendingRefereeMatchId = matchId;
-          showToast('Yönetici onayı istendi. Onay beklenirken sayfalarda gezinebilirsiniz.', 'info');
-          renderMatchesTab();
-        } catch (err) {
-          console.error('startConfiguredTournamentMatch isteği hatası:', err);
-          handleRefereeWriteError(err, 'Onay isteği gönderilirken hata oluştu.');
-        }
         return;
       }
 
@@ -3558,6 +3319,7 @@ service cloud.firestore {
         refHeartbeatAt: now,
         refereeName,
         refereeHistory: updatedHistory,
+        tableNumber,
         tableNo: '',
         initialServer,
         setsToWin,
@@ -3575,7 +3337,7 @@ service cloud.firestore {
         await launchTournamentScoreboard(matchId, updated);
       } catch (err) {
         console.error(err);
-        showToast('Maç başlatılırken hata oluştu.', 'error');
+        handleRefereeWriteError(err, 'Maç başlatılırken hata oluştu.');
       }
     };
 
@@ -3611,6 +3373,7 @@ service cloud.firestore {
           refHeartbeatAt: null,
           refereeName: '',
           refereeHistory: [],
+          tableNumber: '',
           tableNo: '',
           p1Sets: 0, p2Sets: 0,
           currentP1Score: 0, currentP2Score: 0,
@@ -4204,6 +3967,8 @@ service cloud.firestore {
       const emptySlotLabel = (isPerRoundDraw && !m.isThirdPlace && (m.round || 0) > 0 && m.nextMatchId) ? 'Kura Bekleniyor...' : 'Bekleniyor...';
       const p1Label = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : emptySlotLabel;
       const p2Label = m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : emptySlotLabel;
+      const cleanTableNum = sanitizeTableNumber(m.tableNumber);
+      const tableText = cleanTableNum ? ` • MASA ${cleanTableNum}` : '';
 
       if (isFinal) {
         return `
@@ -4211,9 +3976,9 @@ service cloud.firestore {
             class="relative bg-gradient-to-b from-amber-950/35 via-slate-900 to-slate-900 border-2 ${m.status === 'live' ? 'border-red-500 shadow-lg shadow-red-950/30' : 'border-amber-400/70 shadow-xl shadow-amber-950/25'} ${canClick ? 'cursor-pointer hover:border-amber-300' : ''} rounded-2xl p-4 transition-all">
             <div class="flex items-center justify-between text-[11px] mb-2.5">
               <span class="text-amber-300 font-black uppercase tracking-wider flex items-center gap-1.5">
-                <i class="fa-solid fa-trophy text-amber-400"></i> ${escapeHtml(boxTitle)}
+                <i class="fa-solid fa-trophy text-amber-400"></i> ${escapeHtml(boxTitle)}${escapeHtml(tableText)}
               </span>
-              ${m.status === 'live' ? '<span class="text-red-400 font-extrabold">● CANLI</span>' : m.status === 'completed' ? '<span class="text-emerald-400 font-extrabold">BİTTİ</span>' : canClick ? `<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px]">${currentRole === 'referee' ? 'Onay İste' : 'Yönet'}</span>` : '<span class="text-slate-500 font-bold">BEKLİYOR</span>'}
+              ${m.status === 'live' ? '<span class="text-red-400 font-extrabold">● CANLI</span>' : m.status === 'completed' ? '<span class="text-emerald-400 font-extrabold">BİTTİ</span>' : canClick ? '<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px]">Yönet</span>' : '<span class="text-slate-500 font-bold">BEKLİYOR</span>'}
             </div>
             <div class="space-y-2">
               <div class="flex items-center justify-between px-3 py-2 rounded-xl ${m.winnerId && m.winnerId === m.p1Id ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 font-extrabold' : 'bg-slate-950/80 border border-slate-800 text-slate-100 font-semibold'} text-xs sm:text-sm">
@@ -4234,8 +3999,8 @@ service cloud.firestore {
         <div ${canClick ? `onclick="${m.status === 'live' ? `openTakeoverRefereeModal('${m.id}')` : `openPreMatchSettings('${m.id}')`}"` : ''}
           class="bg-slate-900 border ${m.status === 'live' ? 'border-red-500/70 shadow-lg shadow-red-950/20' : koStyle.cardBorder} ${canClick ? 'cursor-pointer hover:border-blue-500/70' : ''} rounded-xl p-3 transition-all shadow-md">
           <div class="flex items-center justify-between text-[10px] mb-2">
-            <span class="${koStyle.text} font-extrabold uppercase tracking-wider">${m.isThirdPlace ? '<i class="fa-solid fa-award mr-1"></i>' : ''}${escapeHtml(boxTitle)}</span>
-            ${m.status === 'live' ? (lockedByOther ? '<span class="text-amber-400 font-bold"><i class="fa-solid fa-lock mr-0.5"></i> Yönetiliyor</span>' : '<span class="text-red-400 font-bold">● CANLI</span>') : m.status === 'completed' ? '<span class="text-emerald-400 font-bold">BİTTİ</span>' : canClick ? `<span class="text-blue-400 font-bold">${currentRole === 'referee' ? 'Onay İste' : 'Yönet'}</span>` : '<span class="text-slate-500">Bekliyor</span>'}
+            <span class="${koStyle.text} font-extrabold uppercase tracking-wider">${m.isThirdPlace ? '<i class="fa-solid fa-award mr-1"></i>' : ''}${escapeHtml(boxTitle)}${escapeHtml(tableText)}</span>
+            ${m.status === 'live' ? (lockedByOther ? '<span class="text-amber-400 font-bold"><i class="fa-solid fa-lock mr-0.5"></i> Yönetiliyor</span>' : '<span class="text-red-400 font-bold">● CANLI</span>') : m.status === 'completed' ? '<span class="text-emerald-400 font-bold">BİTTİ</span>' : canClick ? '<span class="text-blue-400 font-bold">Yönet</span>' : '<span class="text-slate-500">Bekliyor</span>'}
           </div>
           <div class="space-y-1.5">
             <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg ${m.winnerId && m.winnerId === m.p1Id ? 'bg-emerald-950/50 text-emerald-300 font-bold' : 'bg-slate-950/70 text-slate-200'} text-xs">
@@ -5324,6 +5089,7 @@ service cloud.firestore {
             p1Id: p1.id, p2Id: p2.id,
             p1Name: p1.name, p2Name: p2.name,
             status: 'pending',
+            tableNumber: '',
             tableNo: '',
             setsToWin: t.settings.setsToWin || 2,
             pointsToWin: t.settings.pointsToWin || 11,
@@ -5495,6 +5261,7 @@ service cloud.firestore {
             p1Id: null, p2Id: null,
             p1Name: '', p2Name: '',
             status: 'pending',
+            tableNumber: '',
             tableNo: '',
             setsToWin: settings?.setsToWin || 2,
             pointsToWin: settings?.pointsToWin || 11,
@@ -5526,6 +5293,7 @@ service cloud.firestore {
           p1Id: null, p2Id: null,
           p1Name: '', p2Name: '',
           status: 'pending',
+          tableNumber: '',
           tableNo: '',
           setsToWin: settings?.setsToWin || 2,
           pointsToWin: settings?.pointsToWin || 11,
@@ -5857,6 +5625,7 @@ service cloud.firestore {
               p1Name: p1.name,
               p2Name: p2.name,
               status: 'pending',
+              tableNumber: '',
               tableNo: '',
               setsToWin: t.settings?.setsToWin || 2,
               pointsToWin: t.settings?.pointsToWin || 11,
@@ -6492,6 +6261,7 @@ service cloud.firestore {
             p1Id: a, p2Id: b,
             p1Name: getName(a), p2Name: getName(b),
             status: 'pending',
+            tableNumber: '',
             tableNo: '',
             setsToWin: t.settings.setsToWin || 2,
             pointsToWin: t.settings.pointsToWin || 11,
@@ -6570,7 +6340,7 @@ service cloud.firestore {
           id: mid, tournamentId: t.id, stage: 'group', groupRound: roundNumber, groupId,
           p1Id: waitingPlayerId, p2Id: oppId,
           p1Name: getName(waitingPlayerId), p2Name: getName(oppId),
-          status: 'pending', tableNo: '',
+          status: 'pending', tableNumber: '', tableNo: '',
           setsToWin: t.settings.setsToWin || 2, pointsToWin: t.settings.pointsToWin || 11,
           p1Sets: 0, p2Sets: 0, currentP1Score: 0, currentP2Score: 0,
           setHistory: [], winnerId: null, isBye: false,
@@ -6690,13 +6460,6 @@ service cloud.firestore {
       let m = overrideMatch || tournamentMatches[matchId];
       if (!m || !currentTournament) return;
 
-      if (currentRole === 'referee' && m.approvedRefSessionId !== DEVICE_SESSION_ID) {
-        showToast('Bu maçı yönetmek için yönetici onayı gereklidir.', 'warning');
-        if (m.status === 'live') openTakeoverRefereeModal(matchId);
-        else openPreMatchSettings(matchId);
-        return;
-      }
-
       if (!overrideMatch) {
         if (isMatchLockedByOther(m)) {
           showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
@@ -6707,10 +6470,6 @@ service cloud.firestore {
           const latestSnap = await getDoc(matchDocRef);
           if (latestSnap.exists()) {
             const latestData = latestSnap.data();
-            if (currentRole === 'referee' && latestData.approvedRefSessionId !== DEVICE_SESSION_ID) {
-              showToast('Bu maç için yönetici onayınız bulunmuyor.', 'warning');
-              return;
-            }
             if (isMatchLockedByOther(latestData)) {
               showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
               return;
@@ -6730,10 +6489,17 @@ service cloud.firestore {
         }
       }
 
+      const cleanTableNum = sanitizeTableNumber(m.tableNumber);
+      const refDisplay = (m.refereeName || m.tableNo || '').trim();
+      const titleParts = [];
+      if (cleanTableNum) titleParts.push(`Masa ${cleanTableNum}`);
+      if (refDisplay) titleParts.push(`Hakem: ${refDisplay}`);
+      titleParts.push(m.stage === 'group' ? 'Grup Maçı' : (m.roundName || 'Eleme'));
+
       sbState = {
         mode: 'tournament',
         matchId: m.id,
-        title: `${(m.refereeName || m.tableNo) ? 'Hakem: ' + (m.refereeName || m.tableNo) + ' • ' : ''}${m.stage === 'group' ? 'Grup Maçı' : (m.roundName || 'Eleme')}`,
+        title: titleParts.join(' • '),
         p1Id: m.p1Id, p2Id: m.p2Id,
         p1Name: m.p1Name, p2Name: m.p2Name,
         setsToWin: m.setsToWin || 2,
