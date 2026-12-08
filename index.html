@@ -478,6 +478,7 @@
     let playerDraftText = '';
     let pendingRefereeMatchId = null;
     const notifiedRequestKeys = new Set();
+    const notifiedDeleteRequestKeys = new Set();
 
     let sbState = null;
     let sbHeartbeatTimer = null;
@@ -496,6 +497,48 @@
 
     const DEVICE_SESSION_ID = 'ref_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
     const LOCK_TIMEOUT_MS = 25000;
+
+    // ==========================================
+    // ASIL KURUCU CİHAZ (OWNER DEVICE) KİMLİĞİ
+    // ==========================================
+    const OWNER_DEVICE_STORAGE_KEY = 'maste_owner_device_id_v1';
+    function getOrCreateOwnerDeviceId() {
+      try {
+        let id = localStorage.getItem(OWNER_DEVICE_STORAGE_KEY);
+        if (!id || typeof id !== 'string' || id.length < 8) {
+          const randPart = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : (Math.random().toString(36).slice(2, 12) + '_' + Date.now().toString(36));
+          id = 'dev_' + randPart;
+          localStorage.setItem(OWNER_DEVICE_STORAGE_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return 'dev_' + DEVICE_SESSION_ID;
+      }
+    }
+    const OWNER_DEVICE_ID = getOrCreateOwnerDeviceId();
+
+    function isOriginalCreatorDevice(t) {
+      if (!t) return false;
+      if (t.creatorDeviceId) {
+        return t.creatorDeviceId === OWNER_DEVICE_ID;
+      }
+      return Boolean(currentUser && t.creatorUid && t.creatorUid === currentUser.uid);
+    }
+
+    function claimLegacyCreatorDeviceIfEligible(t) {
+      if (!t || !db || !currentUser) return;
+      if (t.creatorDeviceId) return;
+      const isCreatorUid = Boolean(t.creatorUid && t.creatorUid === currentUser.uid);
+      const isSavedAdmin = getSavedRoleForTournament(t.id) === 'admin' && isStoredRoleStillValidForTournament(t, 'admin');
+      if (isCreatorUid || (isSavedAdmin && !t.creatorUid)) {
+        updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), {
+          creatorDeviceId: OWNER_DEVICE_ID,
+          ...(t.creatorUid ? {} : { creatorUid: currentUser.uid })
+        }).catch(() => {});
+      }
+    }
 
     // ==========================================
     // KRİPTOGRAFİK PIN HASH (SHA-256 + SALT) & GÜVENLİK YARDIMCILARI
@@ -632,6 +675,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isOriginalCreator(tData) {
+      return isSignedIn() && tData.creatorUid == request.auth.uid;
+    }
+
     function isTournamentAdmin(tData) {
       return isSignedIn() && (
         tData.creatorUid == request.auth.uid ||
@@ -643,9 +690,10 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/tournaments/{tournamentId} {
       allow read: if isSignedIn();
 
-      // Yeni turnuva oluştururken düz metin PIN yasaktır; SHA-256 hash zorunludur
+      // Yeni turnuva oluştururken düz metin PIN yasaktır; SHA-256 hash ve kurucu kimliği zorunludur
       allow create: if isSignedIn()
         && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.creatorDeviceId is string
         && request.resource.data.adminPinHash is string
         && request.resource.data.refereePinHash is string
         && request.resource.data.pinSalt is string
@@ -654,7 +702,8 @@ service cloud.firestore {
         && !('refereePin' in request.resource.data);
 
       // Güncelleme:
-      // 1) Mevcut yönetici tüm alanları güncelleyebilir (düz metin PIN yazamaz)
+      // 1) Mevcut yönetici tüm alanları güncelleyebilir (düz metin PIN yazamaz, creatorUid/creatorDeviceId değiştirilemez)
+      //    Diğer adminUids yöneticileri de deleteRequest alanı ile silme onayı talebi gönderebilir/iptal edebilir
       // 2) Diğer cihazlar yalnızca Yönetici PIN doğrulaması sonrası kendi UID'sini adminUids'e ekleyebilir
       allow update: if isSignedIn()
         && !('pin' in request.resource.data)
@@ -662,24 +711,35 @@ service cloud.firestore {
         && !('refereePin' in request.resource.data)
         && (
           (isTournamentAdmin(resource.data)
-            && request.resource.data.creatorUid == resource.data.creatorUid)
+            && request.resource.data.creatorUid == resource.data.creatorUid
+            && (!('creatorDeviceId' in resource.data) || request.resource.data.creatorDeviceId == resource.data.creatorDeviceId))
           ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminUids'])
             && request.resource.data.adminUids is list
             && request.auth.uid in request.resource.data.adminUids)
         );
 
-      // Turnuvayı yalnızca turnuva yöneticisi silebilir
-      allow delete: if isTournamentAdmin(resource.data);
+      // Turnuvayı yalnızca turnuvayı ilk kuran asıl yönetici (creatorUid) silebilir
+      allow delete: if isOriginalCreator(resource.data);
     }
 
     // Maç Dokümanları
     match /artifacts/{appId}/public/data/matches/{matchDocId} {
       allow read: if isSignedIn();
 
-      // Maç oluşturma veya silme yalnızca turnuva yöneticisine açıktır
-      allow create, delete: if isSignedIn() && isTournamentAdmin(
-        get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource != null ? resource.data.tournamentId : request.resource.data.tournamentId)).data
+      // Maç oluşturma yalnızca turnuva yöneticisine açıktır
+      allow create: if isSignedIn() && isTournamentAdmin(
+        get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(request.resource.data.tournamentId)).data
+      );
+
+      // Maç silme:
+      // - Turnuva hala mevcutsa yalnızca turnuva yöneticisi (veya turnuva silme onayında asıl kurucu)
+      // - Turnuva dokümanı asıl kurucu tarafından az önce silindiyse (exists == false) yalnızca oturum açmış kullanıcı temizlik yapabilir
+      allow delete: if isSignedIn() && (
+        !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId))
+        || isTournamentAdmin(
+          get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId)).data
+        )
       );
 
       // Maç güncelleme:
@@ -712,8 +772,8 @@ service cloud.firestore {
             Bu kurallar <b>Firebase Console &gt; Firestore Database &gt; Rules</b> sekmesine yapıştırıldığında:
             <ul class="list-disc pl-4 mt-1.5 space-y-1 text-[11px] text-slate-300">
               <li>Düz metin PIN yazılmasını sunucu düzeyinde engeller (yalnızca SHA-256 hash kabul eder).</li>
-              <li>Turnuva silme, PIN değiştirme, oyuncu/kura düzenleme işlemlerini yalnızca doğrulanan <b>Yönetici UID</b>'lerine sınırlar.</li>
-              <li>Hakemlerin eşleşme oyuncularını veya turnuva yapısını değiştirmesini önler.</li>
+              <li>Turnuvayı kalıcı silme (<code>delete</code>) yetkisini yalnızca turnuvayı ilk kuran <b>Asıl Kurucu (creatorUid)</b> hesabına sınırlar.</li>
+              <li>Diğer yöneticiler <code>deleteRequest</code> ile silme onayı talep edebilir; hakemler ise maç yapısını değiştirmeden skor/onay isteği gönderebilir.</li>
             </ul>
           </div>
           <pre id="firestore-rules-code" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[10.5px] font-mono text-emerald-300 overflow-x-auto max-h-64 leading-relaxed select-all">${escapeHtml(PRODUCTION_FIRESTORE_RULES)}</pre>
@@ -1207,7 +1267,7 @@ service cloud.firestore {
             showToast('Telefon gerçek bildirimleri aktif edildi!', 'success');
             sendRawSystemNotification(
               'MasTe Turnuva — Bildirimler Aktif',
-              'Hakemlerden gelen maç yönetimi onay istekleri artık telefonunuza bildirim olarak düşecek.',
+              'Hakemlerden gelen maç yönetimi ve silme onay istekleri artık telefonunuza bildirim olarak düşecek.',
               'maste-admin-notif-ready'
             );
           }
@@ -1228,7 +1288,7 @@ service cloud.firestore {
           showToast('Telefon uygulama bildirimleri aktif edildi!', 'success');
           sendRawSystemNotification(
             'MasTe Turnuva — Bildirimler Aktif',
-            'Hakemlerden gelen maç yönetimi istekleri artık telefonunuza bildirim olarak düşecek.',
+            'Hakemlerden gelen maç yönetimi ve turnuva silme onay istekleri artık telefonunuza bildirim olarak düşecek.',
             'maste-test-notif'
           );
         } else if (perm === 'denied') {
@@ -1299,6 +1359,37 @@ service cloud.firestore {
       sendRawSystemNotification(title, bodyText, key);
     }
 
+    function sendBrowserNotificationForDeleteRequest(t, delReq) {
+      if (!t || !delReq || !isOriginalCreatorDevice(t)) return;
+      const key = `del_${t.id}_${delReq.requestedAt || delReq.requestedBySessionId || delReq.requestedByDeviceId}`;
+      if (notifiedDeleteRequestKeys.has(key)) return;
+      notifiedDeleteRequestKeys.add(key);
+
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const title = `MasTe Turnuva — Turnuva Silme Onayı (${t.name})`;
+      const bodyText = `"${t.name}" (${t.id}) turnuvasının herkesten kalıcı olarak silinmesi için son onayınız isteniyor.`;
+      sendRawSystemNotification(title, bodyText, key);
+    }
+
+    function getAdminPendingDeleteRequests() {
+      const candidates = new Map();
+      allTournaments.forEach(t => {
+        if (t && t.id) candidates.set(t.id, t);
+      });
+      if (currentTournament && currentTournament.id) {
+        candidates.set(currentTournament.id, currentTournament);
+      }
+
+      const list = [];
+      candidates.forEach(t => {
+        const delReq = t.deleteRequest && typeof t.deleteRequest === 'object' ? t.deleteRequest : null;
+        if (!delReq) return;
+        if (!isOriginalCreatorDevice(t)) return;
+        list.push({ tournament: t, delReq });
+      });
+      return list;
+    }
+
     function getAdminPendingRequests() {
       const savedRoles = getSavedRolesMap();
       const adminTournamentIds = new Set(
@@ -1326,18 +1417,40 @@ service cloud.firestore {
       const bannerEl = document.getElementById('admin-top-request-banner');
       if (!bannerEl) return;
 
+      const deleteRequests = getAdminPendingDeleteRequests();
       const requests = getAdminPendingRequests();
 
-      if (requests.length === 0) {
+      if (deleteRequests.length === 0 && requests.length === 0) {
         bannerEl.classList.add('hidden');
         bannerEl.innerHTML = '';
         return;
       }
 
+      deleteRequests.forEach(item => sendBrowserNotificationForDeleteRequest(item.tournament, item.delReq));
       requests.forEach(item => sendBrowserNotificationForRequest(item.tName, item.match, item.req));
 
       bannerEl.classList.remove('hidden');
-      const permCardHtml = '';
+
+      const deleteRequestsHtml = deleteRequests.map(({ tournament: t }) => `
+        <div class="bg-slate-950/95 backdrop-blur-md border-2 border-red-500 rounded-2xl p-3.5 shadow-[0_14px_36px_rgba(220,38,38,0.45)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="text-[10.5px] font-black uppercase tracking-wider text-red-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-triangle-exclamation animate-bounce"></i> TURNUVA SİLME ONAYI • ${escapeHtml(t.name)} (${escapeHtml(t.id)})
+            </div>
+            <div class="text-xs text-slate-200 mt-1 leading-snug">
+              Bir yönetici bu turnuvayı herkesten kalıcı olarak silmek istiyor. Son onay yalnızca turnuvayı ilk kuran bu cihaza aittir.
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 justify-end">
+            <button onclick="approveTournamentDeletion('${t.id}')" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black shadow-lg flex items-center gap-1.5 transition-colors">
+              <i class="fa-solid fa-trash-can"></i> Kabul Et ve Sil
+            </button>
+            <button onclick="rejectTournamentDeletion('${t.id}')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-bold transition-colors">
+              Reddet
+            </button>
+          </div>
+        </div>
+      `).join('');
 
       const requestsHtml = requests.map(({ match: m, req, tName }) => {
         const p1 = m.p1Name || 'Oyuncu 1';
@@ -1363,7 +1476,7 @@ service cloud.firestore {
         `;
       }).join('');
 
-      bannerEl.innerHTML = permCardHtml + requestsHtml;
+      bannerEl.innerHTML = deleteRequestsHtml + requestsHtml;
     }
 
     window.approveRefereeRequest = async function(tId, matchId) {
@@ -1578,7 +1691,11 @@ service cloud.firestore {
       const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tournaments');
       onSnapshot(colRef, (snapshot) => {
         const list = [];
-        snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
+        snapshot.forEach(docSnap => {
+          const tData = { id: docSnap.id, ...docSnap.data() };
+          claimLegacyCreatorDeviceIfEligible(tData);
+          list.push(tData);
+        });
         list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         allTournaments = list;
         renderActiveTournamentsList();
@@ -1599,7 +1716,7 @@ service cloud.firestore {
       const dismissedSet = new Set(getDismissedTournamentIds());
 
       allTournaments.forEach(t => {
-        if (currentUser && t.creatorUid === currentUser.uid && !hiddenSet.has(t.id) && !dismissedSet.has(t.id) && !savedSet.has(t.id)) {
+        if ((isOriginalCreatorDevice(t) || (currentUser && t.creatorUid === currentUser.uid)) && !hiddenSet.has(t.id) && !dismissedSet.has(t.id) && !savedSet.has(t.id)) {
           savedSet.add(t.id);
           addSavedTournamentId(t.id);
           if (getSavedRoleForTournament(t.id) === 'spectator') {
@@ -1802,6 +1919,7 @@ service cloud.firestore {
         id: code,
         name,
         creatorUid,
+        creatorDeviceId: OWNER_DEVICE_ID,
         adminUids: creatorUid ? [creatorUid] : [],
         pinSalt,
         adminPinHash,
@@ -1906,11 +2024,15 @@ service cloud.firestore {
       const tRef = doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', code);
       unsubTournament = onSnapshot(tRef, (snap) => {
         if (!snap.exists()) {
-          showToast('Turnuva kodu değiştirildi veya turnuva kapatıldı.', 'warning');
+          showToast('Turnuva kalıcı olarak silindi veya kodu değiştirildi.', 'warning');
+          removeSavedTournamentId(code);
+          saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== code));
+          saveVerifiedHashForTournament(code, 'spectator', null);
           leaveTournament();
           return;
         }
         currentTournament = { id: snap.id, ...snap.data() };
+        claimLegacyCreatorDeviceIfEligible(currentTournament);
         if (currentRole !== 'spectator' && !isStoredRoleStillValidForTournament(currentTournament, currentRole)) {
           currentRole = 'spectator';
           saveRoleForTournament(currentTournament.id, 'spectator');
@@ -1918,6 +2040,7 @@ service cloud.firestore {
           showToast('PIN kodu değiştirildiği için oturumunuz Seyirci moduna alındı.', 'warning');
         }
         renderTournamentUI();
+        renderAdminTopRequestBanner();
       }, (err) => console.error("Turnuva dinleme hatası:", err));
 
       const mColRef = collection(db, 'artifacts', appId, 'public', 'data', 'matches');
@@ -2082,7 +2205,6 @@ service cloud.firestore {
           id: newCode,
           updatedAt: Date.now()
         };
-        // Düz metin eski alanlar varsa temizle
         delete newTournamentData.pin;
         delete newTournamentData.adminPin;
         delete newTournamentData.refereePin;
@@ -2210,7 +2332,6 @@ service cloud.firestore {
             verifiedToken = candidateHash;
           }
         } else {
-          // Geriye dönük eski turnuva uyumluluğu
           const expectedAdminPin = currentTournament.adminPin || currentTournament.pin;
           if (expectedAdminPin && constantTimeCompare(pinInput, String(expectedAdminPin))) {
             isValid = true;
@@ -2247,13 +2368,11 @@ service cloud.firestore {
         return;
       }
 
-      // Başarılı doğrulama
       delete pinAttemptTracker[tId];
       currentRole = targetRole;
       saveRoleForTournament(tId, targetRole);
       saveVerifiedHashForTournament(tId, targetRole, verifiedToken);
 
-      // Yönetici doğrulandıysa Firebase Auth UID'yi adminUids listesine ekle (Firestore kuralları için)
       if (targetRole === 'admin' && currentUser && db) {
         const uid = currentUser.uid;
         const currentAdminUids = Array.isArray(currentTournament.adminUids) ? currentTournament.adminUids : [];
@@ -4366,6 +4485,68 @@ service cloud.firestore {
       const koDrawMode = t.settings?.knockoutDrawMode || 'fixed';
       const isHashedSec = Boolean(t.adminPinHash && t.refereePinHash && t.pinSalt);
 
+      const pendingDeleteReq = t.deleteRequest && typeof t.deleteRequest === 'object' ? t.deleteRequest : null;
+      const isCreatorDevice = isOriginalCreatorDevice(t);
+      const isMyDeleteRequest = Boolean(
+        pendingDeleteReq && (
+          pendingDeleteReq.requestedByDeviceId === OWNER_DEVICE_ID ||
+          pendingDeleteReq.requestedBySessionId === DEVICE_SESSION_ID ||
+          (currentUser && pendingDeleteReq.requestedByUid === currentUser.uid)
+        )
+      );
+
+      let deleteSectionHtml = '';
+      if (pendingDeleteReq) {
+        if (isCreatorDevice) {
+          deleteSectionHtml = `
+            <div class="mt-2 bg-red-950/45 border-2 border-red-500/70 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg">
+              <div class="text-xs text-red-100 space-y-0.5">
+                <div class="font-black text-red-300 flex items-center gap-1.5">
+                  <i class="fa-solid fa-triangle-exclamation animate-bounce"></i> Asıl Kurucu Silme Onayı Bekleniyor
+                </div>
+                <p class="text-[11px] text-slate-300">Bu turnuvayı herkesten kalıcı olarak silme isteği onayınızı bekliyor. Son onay yalnızca turnuvayı ilk kuran bu cihaza aittir.</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 justify-end">
+                <button onclick="approveTournamentDeletion('${t.id}')" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold flex items-center gap-1 transition-colors">
+                  <i class="fa-solid fa-trash-can"></i> Kabul Et ve Sil
+                </button>
+                <button onclick="rejectTournamentDeletion('${t.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-bold transition-colors">
+                  Reddet
+                </button>
+              </div>
+            </div>
+          `;
+        } else {
+          deleteSectionHtml = `
+            <div class="mt-2 bg-amber-950/40 border border-amber-500/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="text-xs text-amber-100 flex items-start gap-2">
+                <i class="fa-solid fa-hourglass-half text-amber-400 animate-pulse mt-0.5 shrink-0"></i>
+                <div>
+                  <div class="font-extrabold text-amber-300">Asıl kurucu cihazın silme onayı bekleniyor...</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Turnuvayı ilk açan yönetici cihazına uygulama içi ve telefon bildirimi gönderildi. Son onayı yalnızca o cihaz verebilir.</div>
+                </div>
+              </div>
+              ${isMyDeleteRequest ? `
+                <button onclick="cancelDeleteTournamentRequest()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[11px] font-bold shrink-0 self-end sm:self-center transition-colors">
+                  Silme İsteğini İptal Et
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }
+      } else {
+        deleteSectionHtml = `
+          <div class="mt-2 bg-slate-900/50 border border-red-500/25 rounded-xl py-2 px-3 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400 truncate">
+              <i class="fa-solid fa-triangle-exclamation text-red-400 mr-1"></i> Turnuvayı tüm cihazlardan kalıcı sil (Asıl kurucu onayı gerektirir)
+            </span>
+            <button onclick="confirmDeleteTournamentForAll()" class="px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
+              <i class="fa-solid fa-trash-can text-[10px]"></i> Turnuvayı Herkesten Sil
+            </button>
+          </div>
+        `;
+      }
+
       container.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5">
           <div class="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3">
@@ -4498,6 +4679,12 @@ service cloud.firestore {
               <div class="text-[11px] text-slate-400 space-y-1.5 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
                 <div class="flex justify-between items-center"><span>Katılım Kodu:</span> <span class="font-mono text-emerald-400 font-bold">${t.id}</span></div>
                 <div class="flex justify-between items-center">
+                  <span>Asıl Kurucu Cihaz:</span>
+                  <span class="font-bold ${isCreatorDevice ? 'text-emerald-300' : 'text-amber-300'} flex items-center gap-1">
+                    <i class="fa-solid ${isCreatorDevice ? 'fa-mobile-screen-button text-emerald-400' : 'fa-user-shield text-amber-400'} text-[10px]"></i> ${isCreatorDevice ? 'Bu Cihaz (Silme Yetkili)' : 'Farklı Cihaz (Silme Onayına Tabi)'}
+                  </span>
+                </div>
+                <div class="flex justify-between items-center">
                   <span>Yönetici PIN:</span>
                   <span class="font-mono text-purple-300 font-bold flex items-center gap-1">
                     <i class="fa-solid fa-lock text-[10px] text-purple-400"></i> ${isHashedSec ? 'SHA-256 Şifreli (Düz Metin Gizli)' : 'Şifrelenmemiş (Güncelleyin)'}
@@ -4527,14 +4714,7 @@ service cloud.firestore {
           </div>
         </div>
 
-        <div class="mt-2 bg-slate-900/50 border border-red-500/25 rounded-xl py-2 px-3 flex items-center justify-between gap-2">
-          <span class="text-[11px] text-slate-400 truncate">
-            <i class="fa-solid fa-triangle-exclamation text-red-400 mr-1"></i> Turnuvayı tüm cihazlardan kalıcı sil
-          </span>
-          <button onclick="confirmDeleteTournamentForAll()" class="px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
-            <i class="fa-solid fa-trash-can text-[10px]"></i> Turnuvayı Herkesten Sil
-          </button>
-        </div>
+        ${deleteSectionHtml}
       `;
       if (t.format === 'group_knockout') updateDrawValidationUI();
     }
@@ -4549,7 +4729,7 @@ service cloud.firestore {
               <b class="text-white">${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-amber-400">${currentTournament.id}</span>) turnuvasını herkesten silme işlemini başlatmak üzeresiniz.
             </p>
             <div class="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs">
-              <i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> Güvenlik gereği silme işlemi <b>2 aşamalı onay</b> ile gerçekleştirilir. Devam etmek için 1. onayı verin.
+              <i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> Güvenlik gereği silme işlemi <b>2 aşamalı onay</b> ve ardından <b>turnuvayı ilk kuran asıl yönetici cihazının son onayı</b> ile gerçekleştirilir.
             </div>
           </div>
         `,
@@ -4563,47 +4743,142 @@ service cloud.firestore {
     window.confirmDeleteTournamentForAllSecondStep = function() {
       if (!assertAdminSession()) return;
       openModal(
-        '2. Onay (Son Karar): Kalıcı Olarak Silinsin mi?',
+        '2. Onay (Silme Talebi Gönder): Emin misiniz?',
         `
           <div class="space-y-2.5 text-left">
             <p class="text-xs text-slate-300">
-              Bu <b class="text-red-400">son onay adımıdır</b>. <b class="text-white">${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-red-400">${currentTournament.id}</span>) turnuvası, çekilen tüm kuralar, gruplar, puan durumları ve maç sonuçları kalıcı olarak silinecektir.
+              Onay verdiğinizde <b class="text-white">${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-red-400">${currentTournament.id}</span>) turnuvasını ilk açan <b>asıl kurucu yönetici cihazına</b> hem uygulama içi hem de gerçek telefon bildirimi olarak son onay talebi gönderilecektir.
             </p>
             <div class="p-3 rounded-xl bg-red-950/45 border border-red-500/50 text-red-200 text-xs font-semibold">
-              <i class="fa-solid fa-circle-exclamation text-red-400 mr-1"></i> Dikkat: Bu işlem kesinlikle geri alınamaz!
+              <i class="fa-solid fa-circle-exclamation text-red-400 mr-1"></i> Asıl kurucu cihaz kabul ettiğinde tüm kuralar, gruplar, puan durumları ve maç sonuçları kalıcı olarak silinir.
             </div>
           </div>
         `,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Vazgeç</button>
-          <button onclick="executeDeleteTournamentForAll()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold">2. Onay: Evet, Herkesten Sil</button>
+          <button onclick="requestDeleteTournamentForAll()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold">2. Onay: Evet, Herkesten Sil</button>
         `
       );
     };
 
-    window.executeDeleteTournamentForAll = async function() {
+    window.requestDeleteTournamentForAll = async function() {
       if (!assertAdminSession()) return;
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
       const tId = currentTournament.id;
-      const matchesList = Object.values(tournamentMatches);
       closeModal();
 
-      if (unsubTournament) { unsubTournament(); unsubTournament = null; }
-      if (unsubMatches) { unsubMatches(); unsubMatches = null; }
+      const deleteRequestPayload = {
+        requestedByUid: currentUser ? currentUser.uid : null,
+        requestedByDeviceId: OWNER_DEVICE_ID,
+        requestedBySessionId: DEVICE_SESSION_ID,
+        requestedAt: Date.now()
+      };
 
       try {
-        await Promise.all(matchesList.map(m =>
-          deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${m.id}`))
-        ));
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId), {
+          deleteRequest: deleteRequestPayload,
+          updatedAt: Date.now()
+        });
+        showToast('Silme onayı turnuvayı ilk kuran asıl yönetici cihazına gönderildi. Onay bekleniyor...', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('Silme onay isteği gönderilirken hata oluştu.', 'error');
+      }
+    };
+
+    window.cancelDeleteTournamentRequest = async function() {
+      if (!assertAdminSession()) return;
+      const tId = currentTournament.id;
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId), {
+          deleteRequest: null,
+          updatedAt: Date.now()
+        });
+        showToast('Turnuva silme isteği iptal edildi.', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('Silme isteği iptal edilirken hata oluştu.', 'error');
+      }
+    };
+
+    window.approveTournamentDeletion = async function(tId) {
+      const targetTournament = (currentTournament?.id === tId ? currentTournament : null) || allTournaments.find(x => x.id === tId);
+      if (!targetTournament) {
+        showToast('Turnuva bulunamadı veya zaten silinmiş.', 'warning');
+        return;
+      }
+      if (!isOriginalCreatorDevice(targetTournament)) {
+        showToast('Son silme onayını yalnızca bu turnuvayı ilk kuran asıl yönetici cihazı verebilir!', 'error');
+        return;
+      }
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
+
+      const isCurrentlyOpen = currentTournament && currentTournament.id === tId;
+      if (isCurrentlyOpen) {
+        if (unsubTournament) { unsubTournament(); unsubTournament = null; }
+        if (unsubMatches) { unsubMatches(); unsubMatches = null; }
+      }
+
+      const relatedMatchIds = new Set();
+      if (isCurrentlyOpen) {
+        Object.keys(tournamentMatches).forEach(mid => relatedMatchIds.add(mid));
+      }
+      Object.values(allMatchesWatcher).forEach(m => {
+        if (m && m.tournamentId === tId && m.id) relatedMatchIds.add(m.id);
+      });
+
+      try {
         await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId));
+        await Promise.all(Array.from(relatedMatchIds).map(mid =>
+          deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${tId}_${mid}`)).catch(() => {})
+        ));
+
         removeSavedTournamentId(tId);
         saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== tId));
         saveVerifiedHashForTournament(tId, 'spectator', null);
-        leaveTournament();
-        showToast('Turnuva herkesten kalıcı olarak silindi.', 'success');
+        allTournaments = allTournaments.filter(x => x.id !== tId);
+
+        if (isCurrentlyOpen) {
+          leaveTournament();
+        } else {
+          renderActiveTournamentsList();
+          renderAdminTopRequestBanner();
+        }
+        showToast('Turnuva asıl kurucu onayıyla kalıcı olarak silindi.', 'success');
       } catch (err) {
         console.error(err);
-        showToast('Turnuva silinirken hata oluştu.', 'error');
-        openTournament(tId, 'admin', true);
+        showToast('Turnuva silinirken hata oluştu. Firestore kurallarını kontrol edin.', 'error');
+        if (isCurrentlyOpen) {
+          openTournament(tId, 'admin', true);
+        }
+      }
+    };
+
+    window.rejectTournamentDeletion = async function(tId) {
+      const targetTournament = (currentTournament?.id === tId ? currentTournament : null) || allTournaments.find(x => x.id === tId);
+      if (targetTournament && !isOriginalCreatorDevice(targetTournament)) {
+        showToast('Bu isteği yalnızca turnuvayı ilk kuran asıl yönetici cihazı reddedebilir.', 'error');
+        return;
+      }
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı.', 'error');
+        return;
+      }
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId), {
+          deleteRequest: null,
+          updatedAt: Date.now()
+        });
+        showToast('Turnuva silme isteği reddedildi.', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('Silme isteği reddedilirken hata oluştu.', 'error');
       }
     };
 
