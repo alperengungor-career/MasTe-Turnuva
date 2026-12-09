@@ -189,7 +189,7 @@
         </div>
         <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-950/50 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
           <i class="fa-solid fa-shield-halved text-emerald-400"></i>
-          <span>SHA-256 PIN Korumalı</span>
+          <span>SHA-256 Çift Katmanlı PIN Korumalı</span>
         </div>
       </div>
       <div class="mt-1.5">
@@ -324,7 +324,7 @@
           <i class="fa-solid fa-sitemap text-amber-400"></i> Eleme Ağacı
         </button>
         <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn w-full sm:w-auto justify-center px-3 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-1.5 sm:gap-2 transition-colors">
-          <i class="fa-solid fa-users-gear text-purple-400"></i> Oyuncular & Kura
+          <i class="fa-solid fa-users-gear text-purple-400"></i> Oyuncular & Kura <span id="draw-pin-lock-icon" class="hidden text-[10px] text-amber-400"><i class="fa-solid fa-lock"></i></span>
         </button>
       </nav>
     </header>
@@ -543,6 +543,10 @@
     // ==========================================
     const PIN_VERIFICATION_STORAGE_KEY = 'maste_verified_hashes_v2';
     const pinAttemptTracker = {}; // { [tournamentId]: { count, lockedUntil } }
+    const drawPinAttemptTracker = {}; // { [tournamentId]: { count, lockedUntil } }
+    // Oturum içi bellek-tabanlı Kura & İşlem Alt PIN doğrulama haritası: { [tournamentId]: verifiedDrawPinHash }
+    // Hiçbir şekilde localStorage'da veya kodda düz metin olarak saklanmaz; sayfa yenilendiğinde veya rol/turnuva değişiminde otomatik kilitlenir.
+    const sessionUnlockedDrawHashes = new Map();
 
     function generateCryptoSalt(byteLength = 16) {
       const bytes = new Uint8Array(byteLength);
@@ -641,6 +645,297 @@
       return false;
     }
 
+    // ==========================================
+    // OYUNCULAR & KURA ALT PIN (DRAW PIN) YÖNETİMİ
+    // ==========================================
+    function isDrawPinConfigured(t) {
+      return Boolean(t && t.drawPinHash && t.drawPinSalt);
+    }
+
+    function isDrawPinUnlocked(t) {
+      if (!t || !isDrawPinConfigured(t)) return false;
+      const unlockedHash = sessionUnlockedDrawHashes.get(t.id);
+      if (!unlockedHash) return false;
+      return constantTimeCompare(unlockedHash, t.drawPinHash);
+    }
+
+    function lockDrawPinSession(tId = null) {
+      if (tId) {
+        sessionUnlockedDrawHashes.delete(tId);
+      } else {
+        sessionUnlockedDrawHashes.clear();
+      }
+    }
+
+    window.lockDrawPinManually = function() {
+      if (!currentTournament) return;
+      lockDrawPinSession(currentTournament.id);
+      showToast('Oyuncular & Kura oturumu kilitlendi.', 'info');
+      renderTournamentUI();
+    };
+
+    let pendingDrawPinCallback = null;
+
+    function requireDrawPinVerification(actionLabel, onSuccessCallback) {
+      if (!assertAdminSession()) return;
+      const t = currentTournament;
+      if (!isDrawPinConfigured(t)) {
+        pendingDrawPinCallback = onSuccessCallback;
+        openSetupDrawPinModal(actionLabel);
+        return;
+      }
+      if (isDrawPinUnlocked(t)) {
+        if (typeof onSuccessCallback === 'function') onSuccessCallback();
+        return;
+      }
+      pendingDrawPinCallback = onSuccessCallback;
+      openUnlockDrawPinModal(actionLabel);
+    }
+
+    window.openSetupDrawPinModal = function(actionLabel = 'Oyuncular & Kura işlemleri') {
+      if (!assertAdminSession()) return;
+      const body = `
+        <div class="space-y-3 text-left">
+          <div class="p-3 rounded-xl bg-purple-950/40 border border-purple-500/40 text-purple-200 text-xs leading-relaxed">
+            <i class="fa-solid fa-shield-halved text-purple-400 mr-1"></i>
+            <b>${escapeHtml(actionLabel)}</b> için henüz bir <b>Oyuncular &amp; Kura PIN</b> kodu belirlenmemiş. Yönetici yetkisindekilerin bu alana erişebilmesi ve grup/eleme geçişi yapabilmesi için 4-8 haneli özel bir PIN oluşturun.
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-purple-300 mb-1">Yeni Oyuncular &amp; Kura PIN (4-8 Hane)</label>
+            <input id="setup-draw-pin-1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Örn: 6194" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">PIN Kodunu Tekrar Girin</label>
+            <input id="setup-draw-pin-2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" onkeydown="if(event.key==='Enter') submitSetupDrawPin()" placeholder="Aynı PIN kodunu tekrar yazın" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          </div>
+          <div class="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
+            <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
+            <span>Bu PIN kodu kodda, tarayıcı araçlarında veya veritabanında düz metin olarak asla görünmez; yalnızca <b>SHA-256 + Salt</b> özeti saklanır.</span>
+          </div>
+        </div>
+      `;
+      const actions = `
+        <button onclick="cancelDrawPinModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Vazgeç</button>
+        <button onclick="submitSetupDrawPin()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold"><i class="fa-solid fa-shield-halved mr-1"></i> PIN Belirle ve Aç</button>
+      `;
+      openModal('Oyuncular & Kura PIN Oluştur', body, actions);
+      setTimeout(() => document.getElementById('setup-draw-pin-1')?.focus(), 50);
+    };
+
+    window.submitSetupDrawPin = async function() {
+      if (!assertAdminSession()) return;
+      const p1 = (document.getElementById('setup-draw-pin-1')?.value || '').trim();
+      const p2 = (document.getElementById('setup-draw-pin-2')?.value || '').trim();
+      if (p1.length < 4 || p1.length > 8) {
+        showToast('PIN kodu 4 ile 8 karakter arasında olmalıdır.', 'warning');
+        return;
+      }
+      if (p1 !== p2) {
+        showToast('Girilen PIN kodları birbiriyle eşleşmiyor!', 'error');
+        return;
+      }
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
+
+      const t = currentTournament;
+      const drawSalt = generateCryptoSalt(16);
+      const drawHash = await hashPinWithSalt(p1, drawSalt);
+
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), {
+          drawPinSalt: drawSalt,
+          drawPinHash: drawHash,
+          drawPin: deleteField(),
+          updatedAt: Date.now()
+        });
+        t.drawPinSalt = drawSalt;
+        t.drawPinHash = drawHash;
+        sessionUnlockedDrawHashes.set(t.id, drawHash);
+        const cb = pendingDrawPinCallback;
+        pendingDrawPinCallback = null;
+        closeModal();
+        showToast('Oyuncular & Kura PIN kodu SHA-256 ile oluşturuldu ve kilit açıldı!', 'success');
+        renderTournamentUI();
+        if (typeof cb === 'function') cb();
+      } catch (err) {
+        console.error(err);
+        showToast('PIN kaydedilirken hata oluştu.', 'error');
+      }
+    };
+
+    window.openUnlockDrawPinModal = function(actionLabel = 'Bu işlemi gerçekleştirmek') {
+      if (!assertAdminSession()) return;
+      const body = `
+        <div class="space-y-3 text-left">
+          <div class="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs leading-relaxed">
+            <i class="fa-solid fa-lock text-amber-400 mr-1"></i>
+            <b>${escapeHtml(actionLabel)}</b> için bir yönetici tarafından belirlenen aktif <b>Oyuncular &amp; Kura PIN</b> kodunu girmeniz gerekmektedir.
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-purple-300 mb-1">Aktif Oyuncular &amp; Kura PIN</label>
+            <input id="unlock-draw-pin-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" onkeydown="if(event.key==='Enter') submitUnlockDrawPin()" placeholder="Aktif PIN kodunu girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          </div>
+        </div>
+      `;
+      const actions = `
+        <button onclick="cancelDrawPinModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Vazgeç</button>
+        <button onclick="submitUnlockDrawPin()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold"><i class="fa-solid fa-unlock mr-1"></i> Doğrula ve Devam Et</button>
+      `;
+      openModal('Oyuncular & Kura PIN Doğrulama', body, actions);
+      setTimeout(() => document.getElementById('unlock-draw-pin-input')?.focus(), 50);
+    };
+
+    window.submitUnlockDrawPin = async function() {
+      if (!assertAdminSession()) return;
+      const t = currentTournament;
+      if (!isDrawPinConfigured(t)) {
+        closeModal();
+        openSetupDrawPinModal();
+        return;
+      }
+
+      const now = Date.now();
+      const tracker = drawPinAttemptTracker[t.id] || { count: 0, lockedUntil: 0 };
+      if (tracker.lockedUntil > now) {
+        const waitSec = Math.ceil((tracker.lockedUntil - now) / 1000);
+        showToast(`Çok fazla hatalı PIN denemesi! Lütfen ${waitSec} saniye bekleyin.`, 'error');
+        return;
+      }
+
+      const candidate = (document.getElementById('unlock-draw-pin-input')?.value || '').trim();
+      if (!candidate) {
+        showToast('Lütfen aktif PIN kodunu girin.', 'warning');
+        return;
+      }
+
+      const candidateHash = await hashPinWithSalt(candidate, t.drawPinSalt);
+      if (!constantTimeCompare(candidateHash, t.drawPinHash)) {
+        tracker.count += 1;
+        if (tracker.count >= 5) {
+          tracker.lockedUntil = Date.now() + 30000;
+          tracker.count = 0;
+          drawPinAttemptTracker[t.id] = tracker;
+          showToast('5 hatalı PIN denemesi! Güvenlik kilidi 30 saniye aktif.', 'error');
+        } else {
+          drawPinAttemptTracker[t.id] = tracker;
+          showToast(`Hatalı Oyuncular & Kura PIN kodu! (${5 - tracker.count} hak kaldı)`, 'error');
+        }
+        return;
+      }
+
+      delete drawPinAttemptTracker[t.id];
+      sessionUnlockedDrawHashes.set(t.id, candidateHash);
+      const cb = pendingDrawPinCallback;
+      pendingDrawPinCallback = null;
+      closeModal();
+      showToast('Oyuncular & Kura yetkisi SHA-256 ile doğrulandı.', 'success');
+      renderTournamentUI();
+      if (typeof cb === 'function') cb();
+    };
+
+    window.cancelDrawPinModal = function() {
+      pendingDrawPinCallback = null;
+      closeModal();
+      if (currentTournament) renderTournamentUI();
+    };
+
+    window.openChangeDrawPinModal = function() {
+      if (!assertAdminSession()) return;
+      const t = currentTournament;
+      if (!isDrawPinConfigured(t)) {
+        openSetupDrawPinModal('Oyuncular & Kura PIN ayarı');
+        return;
+      }
+      const body = `
+        <div class="space-y-3 text-left">
+          <div class="p-2.5 rounded-xl bg-purple-950/35 border border-purple-500/35 text-purple-200 text-xs">
+            <i class="fa-solid fa-key text-purple-400 mr-1"></i>
+            <b>Oyuncular &amp; Kura PIN</b> kodunu değiştirmek için önce mevcut aktif PIN kodunu doğrulamanız zorunludur.
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-amber-300 mb-1">Mevcut Aktif PIN Kodu <span class="text-red-400">*</span></label>
+            <input id="chg-draw-pin-current" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Mevcut aktif PIN" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-purple-300 mb-1">Yeni Oyuncular &amp; Kura PIN (4-8 Hane)</label>
+            <input id="chg-draw-pin-new1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Yeni PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Yeni PIN Tekrar</label>
+            <input id="chg-draw-pin-new2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" onkeydown="if(event.key==='Enter') submitChangeDrawPin()" placeholder="Yeni PIN tekrar" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+          </div>
+        </div>
+      `;
+      const actions = `
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
+        <button onclick="submitChangeDrawPin()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold">Doğrula ve Değiştir</button>
+      `;
+      openModal('Oyuncular & Kura PIN Kodunu Değiştir', body, actions);
+      setTimeout(() => document.getElementById('chg-draw-pin-current')?.focus(), 50);
+    };
+
+    window.submitChangeDrawPin = async function() {
+      if (!assertAdminSession()) return;
+      const t = currentTournament;
+      if (!isDrawPinConfigured(t)) return;
+
+      const curPin = (document.getElementById('chg-draw-pin-current')?.value || '').trim();
+      const newPin1 = (document.getElementById('chg-draw-pin-new1')?.value || '').trim();
+      const newPin2 = (document.getElementById('chg-draw-pin-new2')?.value || '').trim();
+
+      if (!curPin) {
+        showToast('Mevcut aktif PIN kodunu girmelisiniz.', 'warning');
+        return;
+      }
+
+      const curHash = await hashPinWithSalt(curPin, t.drawPinSalt);
+      if (!constantTimeCompare(curHash, t.drawPinHash)) {
+        showToast('Mevcut aktif PIN kodu hatalı!', 'error');
+        return;
+      }
+
+      if (newPin1.length < 4 || newPin1.length > 8) {
+        showToast('Yeni PIN kodu 4 ile 8 karakter arasında olmalıdır.', 'warning');
+        return;
+      }
+      if (newPin1 !== newPin2) {
+        showToast('Yeni PIN kodları birbiriyle eşleşmiyor!', 'error');
+        return;
+      }
+      if (curPin === newPin1) {
+        showToast('Yeni PIN kodu mevcut PIN ile aynı olamaz.', 'warning');
+        return;
+      }
+
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı.', 'error');
+        return;
+      }
+
+      const nextSalt = generateCryptoSalt(16);
+      const nextHash = await hashPinWithSalt(newPin1, nextSalt);
+
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), {
+          drawPinSalt: nextSalt,
+          drawPinHash: nextHash,
+          drawPin: deleteField(),
+          updatedAt: Date.now()
+        });
+        t.drawPinSalt = nextSalt;
+        t.drawPinHash = nextHash;
+        sessionUnlockedDrawHashes.set(t.id, nextHash);
+        closeModal();
+        showToast('Oyuncular & Kura PIN kodu SHA-256 ile güncellendi!', 'success');
+        renderTournamentUI();
+      } catch (err) {
+        console.error(err);
+        showToast('PIN güncellenirken hata oluştu.', 'error');
+      }
+    };
+
     function assertAdminSession() {
       if (currentRole !== 'admin' || !currentTournament) {
         showToast('Bu işlem için geçerli Yönetici yetkisi gereklidir.', 'error');
@@ -648,10 +943,20 @@
       }
       if (!isStoredRoleStillValidForTournament(currentTournament, 'admin')) {
         currentRole = 'spectator';
+        lockDrawPinSession(currentTournament.id);
         saveRoleForTournament(currentTournament.id, 'spectator');
         saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
         renderTournamentUI();
         showToast('Yönetici oturumu geçersiz veya PIN değiştirilmiş. Lütfen tekrar giriş yapın.', 'warning');
+        return false;
+      }
+      return true;
+    }
+
+    function assertAdminAndDrawPinSession() {
+      if (!assertAdminSession()) return false;
+      if (!isDrawPinUnlocked(currentTournament)) {
+        showToast('Bu işlem için aktif Oyuncular & Kura PIN doğrulaması gereklidir.', 'warning');
         return false;
       }
       return true;
@@ -664,6 +969,7 @@
       }
       if (!isStoredRoleStillValidForTournament(currentTournament, currentRole)) {
         currentRole = 'spectator';
+        lockDrawPinSession(currentTournament.id);
         saveRoleForTournament(currentTournament.id, 'spectator');
         saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
         renderTournamentUI();
@@ -705,16 +1011,17 @@ service cloud.firestore {
         && request.resource.data.pinSalt is string
         && !('pin' in request.resource.data)
         && !('adminPin' in request.resource.data)
-        && !('refereePin' in request.resource.data);
+        && !('refereePin' in request.resource.data)
+        && !('drawPin' in request.resource.data);
 
       // Güncelleme:
       // 1) Mevcut yönetici tüm alanları güncelleyebilir (düz metin PIN yazamaz, creatorUid/creatorDeviceId değiştirilemez)
-      //    Diğer adminUids yöneticileri de deleteRequest alanı ile silme onayı talebi gönderebilir/iptal edebilir
       // 2) Diğer cihazlar yalnızca Yönetici PIN doğrulaması sonrası kendi UID'sini adminUids'e ekleyebilir
       allow update: if isSignedIn()
         && !('pin' in request.resource.data)
         && !('adminPin' in request.resource.data)
         && !('refereePin' in request.resource.data)
+        && !('drawPin' in request.resource.data)
         && (
           (isTournamentAdmin(resource.data)
             && request.resource.data.creatorUid == resource.data.creatorUid
@@ -739,8 +1046,6 @@ service cloud.firestore {
       );
 
       // Maç silme:
-      // - Turnuva hala mevcutsa yalnızca turnuva yöneticisi (veya turnuva silme onayında asıl kurucu)
-      // - Turnuva dokümanı asıl kurucu tarafından az önce silindiyse (exists == false) yalnızca oturum açmış kullanıcı temizlik yapabilir
       allow delete: if isSignedIn() && (
         !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId))
         || isTournamentAdmin(
@@ -749,9 +1054,6 @@ service cloud.firestore {
       );
 
       // Maç güncelleme:
-      // - Yönetici tüm maç alanlarını güncelleyebilir
-      // - Oturum açmış hakemler ise yapısal alanları (tournamentId, p1Id, p2Id, stage, groupId, round)
-      //   değiştirmeden maç yönetimi ve aktif skor alanlarını güncelleyebilir
       allow update: if isSignedIn() && (
         isTournamentAdmin(
           get(/databases/$(database)/documents/artifacts/$(appId)/public/data/tournaments/$(resource.data.tournamentId)).data
@@ -777,7 +1079,7 @@ service cloud.firestore {
             <i class="fa-solid fa-shield-halved text-emerald-400 mr-1"></i>
             Bu kurallar <b>Firebase Console &gt; Firestore Database &gt; Rules</b> sekmesine yapıştırıldığında:
             <ul class="list-disc pl-4 mt-1.5 space-y-1 text-[11px] text-slate-300">
-              <li>Düz metin PIN yazılmasını sunucu düzeyinde engeller (yalnızca SHA-256 hash kabul eder).</li>
+              <li>Düz metin PIN (<code>pin</code>, <code>adminPin</code>, <code>refereePin</code>, <code>drawPin</code>) yazılmasını sunucu düzeyinde engeller (yalnızca SHA-256 hash kabul eder).</li>
               <li>Turnuvayı kalıcı silme (<code>delete</code>) yetkisini yalnızca turnuvayı ilk kuran <b>Asıl Kurucu (creatorUid)</b> hesabına sınırlar.</li>
               <li>Diğer yöneticiler <code>deleteRequest</code> ile silme onayı talep edebilir; hakemler ise maç yapısını değiştirmeden maçı doğrudan yönetebilir.</li>
             </ul>
@@ -1182,6 +1484,19 @@ service cloud.firestore {
       return 'Bilinmeyen Oyuncu';
     }
 
+    function getGroupAdvanceCount(group, round, tournament) {
+      if (group && typeof group.advanceCount === 'number' && group.advanceCount >= 1) {
+        return group.advanceCount;
+      }
+      if (round && round.settings && typeof round.settings.advancePerGroup === 'number' && round.settings.advancePerGroup >= 1) {
+        return round.settings.advancePerGroup;
+      }
+      if (tournament && tournament.settings && typeof tournament.settings.advancePerGroup === 'number' && tournament.settings.advancePerGroup >= 1) {
+        return tournament.settings.advancePerGroup;
+      }
+      return 2;
+    }
+
     function getGroupRounds(t) {
       if (!t) return [];
       if (Array.isArray(t.groupRounds) && t.groupRounds.length > 0) {
@@ -1227,12 +1542,15 @@ service cloud.firestore {
       return null;
     }
 
-    function getQualifiedPlayersFromRound(round) {
+    function getQualifiedPlayersFromRound(round, tournament = currentTournament) {
       if (!round || !round.groups) return { byGroup: [], flat: [] };
-      const advance = round.settings?.advancePerGroup || 2;
-      const byGroup = round.groups.map(g => calculateGroupStandings(g).filter(r => !r.noShow).slice(0, advance));
+      const byGroup = round.groups.map(g => {
+        const gAdvance = getGroupAdvanceCount(g, round, tournament);
+        return calculateGroupStandings(g).filter(r => !r.noShow).slice(0, gAdvance);
+      });
       const flat = [];
-      for (let rank = 0; rank < advance; rank++) {
+      const maxAdvance = byGroup.reduce((mx, arr) => Math.max(mx, arr.length), 0);
+      for (let rank = 0; rank < maxAdvance; rank++) {
         for (let gIdx = 0; gIdx < byGroup.length; gIdx++) {
           if (byGroup[gIdx][rank]) {
             flat.push({ id: byGroup[gIdx][rank].id, name: byGroup[gIdx][rank].name, prevGroupIdx: gIdx, prevRank: rank });
@@ -1659,9 +1977,13 @@ service cloud.firestore {
               <input id="ct-ref-pin" type="password" inputmode="numeric" placeholder="Örn: 7391" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
             </div>
           </div>
+          <div>
+            <label class="block text-xs font-bold text-amber-300 mb-1">Oyuncular &amp; Kura PIN (4-8 Hane — Kura &amp; Tur Geçiş Kilidi)</label>
+            <input id="ct-draw-pin" type="password" inputmode="numeric" placeholder="Örn: 9514 (Yöneticilerin kura/tur işlemleri için)" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
+          </div>
           <div class="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
             <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
-            <span>PIN kodlarınız sunucuya düz metin olarak gönderilmez; cihazınızda <b>SHA-256 + rastgele tuz (salt)</b> ile şifrelenerek saklanır.</span>
+            <span>Tüm PIN kodlarınız sunucuya düz metin olarak gönderilmez; cihazınızda <b>SHA-256 + rastgele tuz (salt)</b> ile şifrelenerek saklanır.</span>
           </div>
 
           <div id="ct-group-fields" class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
@@ -1742,6 +2064,7 @@ service cloud.firestore {
       const name = sanitizeTextInput(document.getElementById('ct-name').value, 60);
       const adminPin = document.getElementById('ct-admin-pin').value.trim();
       const refereePin = document.getElementById('ct-ref-pin').value.trim();
+      const drawPin = document.getElementById('ct-draw-pin').value.trim();
       const format = document.getElementById('ct-format').value;
       const koModeEl = document.querySelector('input[name="ct-ko-mode"]:checked');
       const knockoutDrawMode = koModeEl ? koModeEl.value : 'fixed';
@@ -1749,8 +2072,8 @@ service cloud.firestore {
         showToast('Lütfen turnuva adını girin.', 'error');
         return;
       }
-      if (adminPin.length < 4 || refereePin.length < 4) {
-        showToast('Güvenlik için Yönetici ve Hakem PIN kodları en az 4 haneli olmalıdır.', 'warning');
+      if (adminPin.length < 4 || refereePin.length < 4 || drawPin.length < 4) {
+        showToast('Güvenlik için Yönetici, Hakem ve Oyuncular & Kura PIN kodları en az 4 haneli olmalıdır.', 'warning');
         return;
       }
       if (adminPin === refereePin) {
@@ -1761,6 +2084,9 @@ service cloud.firestore {
       const pinSalt = generateCryptoSalt(16);
       const adminPinHash = await hashPinWithSalt(adminPin, pinSalt);
       const refereePinHash = await hashPinWithSalt(refereePin, pinSalt);
+
+      const drawPinSalt = generateCryptoSalt(16);
+      const drawPinHash = await hashPinWithSalt(drawPin, drawPinSalt);
 
       const code = await generateUniqueCode();
       const creatorUid = currentUser ? currentUser.uid : null;
@@ -1773,7 +2099,9 @@ service cloud.firestore {
         pinSalt,
         adminPinHash,
         refereePinHash,
-        securityVersion: 2,
+        drawPinSalt,
+        drawPinHash,
+        securityVersion: 3,
         format,
         status: 'setup',
         createdAt: Date.now(),
@@ -1799,6 +2127,7 @@ service cloud.firestore {
         addSavedTournamentId(code);
         saveRoleForTournament(code, 'admin');
         saveVerifiedHashForTournament(code, 'admin', adminPinHash);
+        sessionUnlockedDrawHashes.set(code, drawPinHash);
         if (!allTournaments.some(t => t.id === code)) {
           allTournaments.unshift(newTournament);
         }
@@ -1876,6 +2205,7 @@ service cloud.firestore {
           removeSavedTournamentId(code);
           saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== code));
           saveVerifiedHashForTournament(code, 'spectator', null);
+          lockDrawPinSession(code);
           leaveTournament();
           return;
         }
@@ -1883,9 +2213,15 @@ service cloud.firestore {
         claimLegacyCreatorDeviceIfEligible(currentTournament);
         if (currentRole !== 'spectator' && !isStoredRoleStillValidForTournament(currentTournament, currentRole)) {
           currentRole = 'spectator';
+          lockDrawPinSession(currentTournament.id);
           saveRoleForTournament(currentTournament.id, 'spectator');
           saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
           showToast('PIN kodu değiştirildiği için oturumunuz Seyirci moduna alındı.', 'warning');
+        }
+        // Eğer başka bir yönetici Kura PIN'ini değiştirdiyse mevcut oturumdaki eski anahtarı otomatik kilitle
+        if (sessionUnlockedDrawHashes.has(currentTournament.id) && !isDrawPinUnlocked(currentTournament)) {
+          lockDrawPinSession(currentTournament.id);
+          showToast('Oyuncular & Kura PIN kodu güncellendiği için erişim yeniden kilitlendi.', 'warning');
         }
         renderTournamentUI();
         renderAdminTopRequestBanner();
@@ -1925,6 +2261,9 @@ service cloud.firestore {
     };
 
     window.leaveTournament = function() {
+      if (currentTournament) {
+        lockDrawPinSession(currentTournament.id);
+      }
       if (unsubTournament) { unsubTournament(); unsubTournament = null; }
       if (unsubMatches) { unsubMatches(); unsubMatches = null; }
       if (bracketGestureCleanup) { bracketGestureCleanup(); bracketGestureCleanup = null; }
@@ -1970,7 +2309,7 @@ service cloud.firestore {
         <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
         <button onclick="submitUpdatePins()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold">SHA-256 ile Kaydet</button>
       `;
-      openModal('PIN Kodlarını Değiştir', body, actions);
+      openModal('Yönetici & Hakem PIN Kodlarını Değiştir', body, actions);
     };
 
     window.submitUpdatePins = async function() {
@@ -1996,7 +2335,7 @@ service cloud.firestore {
           pinSalt: newSalt,
           adminPinHash: newAdminHash,
           refereePinHash: newRefHash,
-          securityVersion: 2,
+          securityVersion: 3,
           adminUids: uid ? [uid] : [],
           pin: deleteField(),
           adminPin: deleteField(),
@@ -2037,6 +2376,7 @@ service cloud.firestore {
       const oldTournamentData = JSON.parse(JSON.stringify(currentTournament));
       const oldMatchesList = Object.values(tournamentMatches).map(m => JSON.parse(JSON.stringify(m)));
       const prevVerifiedEntry = getVerifiedHashesMap()[oldCode] || null;
+      const prevDrawHash = sessionUnlockedDrawHashes.get(oldCode) || null;
 
       openModal('Kod Değiştiriliyor...', '<div class="text-center py-4 text-sm text-slate-300">Yeni turnuva kodu oluşturuluyor ve tüm veriler taşınıyor...</div>', '');
 
@@ -2054,6 +2394,7 @@ service cloud.firestore {
         delete newTournamentData.pin;
         delete newTournamentData.adminPin;
         delete newTournamentData.refereePin;
+        delete newTournamentData.drawPin;
 
         await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', newCode), newTournamentData);
 
@@ -2073,6 +2414,10 @@ service cloud.firestore {
         if (prevVerifiedEntry && prevVerifiedEntry.hash) {
           saveVerifiedHashForTournament(newCode, 'admin', prevVerifiedEntry.hash);
         }
+        if (prevDrawHash) {
+          sessionUnlockedDrawHashes.set(newCode, prevDrawHash);
+        }
+        lockDrawPinSession(oldCode);
         saveVerifiedHashForTournament(oldCode, 'spectator', null);
 
         try {
@@ -2142,6 +2487,7 @@ service cloud.firestore {
       if (!currentTournament) return;
       if (targetRole === 'spectator') {
         currentRole = 'spectator';
+        lockDrawPinSession(currentTournament.id);
         saveRoleForTournament(currentTournament.id, 'spectator');
         saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
         closeModal();
@@ -2215,6 +2561,9 @@ service cloud.firestore {
       }
 
       delete pinAttemptTracker[tId];
+      if (targetRole !== 'admin') {
+        lockDrawPinSession(tId);
+      }
       currentRole = targetRole;
       saveRoleForTournament(tId, targetRole);
       saveVerifiedHashForTournament(tId, targetRole, verifiedToken);
@@ -2270,7 +2619,15 @@ service cloud.firestore {
         activeBtn.classList.add('bg-slate-800', 'text-white', 'border', 'border-slate-700');
         activeBtn.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-slate-800/50');
       }
-      if (currentTournament) renderTournamentUI();
+      if (currentTournament) {
+        renderTournamentUI();
+        // Yönetici Oyuncular & Kura sekmesine geçtiğinde aktif Kura PIN'i henüz açılmamışsa otomatik PIN sor / kurulum aç
+        if (tab === 'admin' && currentRole === 'admin' && !isDrawPinUnlocked(currentTournament)) {
+          requireDrawPinVerification('Oyuncular & Kura sayfasını açmak', () => {
+            renderAdminTab();
+          });
+        }
+      }
       if (tab === 'matches') {
         window.scrollTo({ top: 0, behavior: 'instant' });
         document.documentElement.scrollTop = 0;
@@ -2311,6 +2668,12 @@ service cloud.firestore {
       } else {
         roleBadge.className = 'px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700';
         roleBadge.innerHTML = '<i class="fa-solid fa-eye"></i> Seyirci';
+      }
+
+      const drawLockIcon = document.getElementById('draw-pin-lock-icon');
+      if (drawLockIcon) {
+        const showLocked = currentRole === 'admin' && !isDrawPinUnlocked(t);
+        drawLockIcon.classList.toggle('hidden', !showLocked);
       }
 
       document.getElementById('tab-btn-groups').style.display = t.format === 'knockout' ? 'none' : 'flex';
@@ -2407,6 +2770,7 @@ service cloud.firestore {
       return String(dayStr || '').trim();
     }
 
+    // DÜZELTİLDİ: Eleme aşamasında tek bir maç bittiğinde aynı turdaki diğer maçlar "TUR GEÇİLDİ" olarak işaretlenmez!
     function isMatchFromSupersededRound(m) {
       if (!m || !currentTournament || m.status === 'completed' || m.status === 'cancelled') return false;
       const t = currentTournament;
@@ -2415,11 +2779,21 @@ service cloud.firestore {
         const activeRoundNum = (getActiveGroupRound(t) || {}).roundNumber || 1;
         if ((m.groupRound || 1) < activeRoundNum) return true;
       } else if (m.stage === 'knockout' && !m.isThirdPlace) {
-        const koRounds = Object.values(tournamentMatches)
-          .filter(x => x.stage === 'knockout' && !x.isThirdPlace && (x.p1Id || x.p2Id))
-          .map(x => x.round || 0);
-        const maxActiveKoRound = koRounds.length > 0 ? Math.max(...koRounds) : 0;
-        if ((m.round || 0) < maxActiveKoRound) return true;
+        const mRound = m.round || 0;
+        const allMainKo = Object.values(tournamentMatches).filter(
+          x => x.stage === 'knockout' && !x.isThirdPlace
+        );
+        const sameRoundMatches = allMainKo.filter(x => (x.round || 0) === mRound);
+        // Aynı turdaki maçların tamamı henüz bitmediyse bu maç kesinlikle "TUR GEÇİLDİ" değildir!
+        // Ancak sonraki turlardan birinde aktif/oynanan bir maç varsa veya aynı tur tamamen bittiyse superseded sayılır.
+        const isLaterRoundActuallyPlaying = allMainKo.some(
+          x => (x.round || 0) > mRound && (x.status === 'live' || x.status === 'completed')
+        );
+        if (isLaterRoundActuallyPlaying) return true;
+        if (sameRoundMatches.length > 0 && sameRoundMatches.every(x => x.status === 'completed' || x.status === 'cancelled')) {
+          return true;
+        }
+        return false;
       }
       return false;
     }
@@ -2494,9 +2868,13 @@ service cloud.firestore {
           return dayA.localeCompare(dayB, 'tr-TR');
         }
         if (Boolean(dayA) !== Boolean(dayB)) return dayA ? -1 : 1;
-        const rA = a.stage === 'knockout' ? 999 : (a.groupRound || 1);
-        const rB = b.stage === 'knockout' ? 999 : (b.groupRound || 1);
-        if (rB !== rA) return rB - rA;
+        const rA = a.stage === 'knockout' ? (1000 + (a.round || 0)) : (a.groupRound || 1);
+        const rB = b.stage === 'knockout' ? (1000 + (b.round || 0)) : (b.groupRound || 1);
+        if (rA !== rB) {
+          // Eleme maçlarında mevcut aktif tur üstte kalsın
+          if (a.stage === 'knockout' && b.stage === 'knockout') return rA - rB;
+          return rB - rA;
+        }
         return a.id.localeCompare(b.id);
       });
 
@@ -3525,6 +3903,46 @@ service cloud.firestore {
       renderGroupsTab();
     };
 
+    // Grup bazlı çıkan kişi sayısını değiştirme (Yönetici + Kura PIN doğrulaması gerektirir)
+    window.requestChangeGroupAdvanceCount = function(groupId, newValRaw) {
+      if (!assertAdminSession()) return;
+      const found = findGroupWithRound(currentTournament, groupId);
+      if (!found) return;
+      const { group, round } = found;
+      const maxPlayers = Math.max(1, (group.playerIds || []).length);
+      const parsedVal = Math.max(1, Math.min(maxPlayers, parseInt(newValRaw, 10) || 1));
+      const oldVal = getGroupAdvanceCount(group, round, currentTournament);
+      if (parsedVal === oldVal) return;
+
+      requireDrawPinVerification(`${group.name} gruptan çıkacak kişi sayısını (${parsedVal}) güncellemek`, async () => {
+        if (!assertAdminAndDrawPinSession()) return;
+        try {
+          await updateGroupInTournament(groupId, g => ({
+            ...g,
+            advanceCount: parsedVal
+          }));
+          showToast(`${group.name} için çıkacak oyuncu sayısı İlk ${parsedVal} olarak güncellendi!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Grup ayarları güncellenirken hata oluştu.', 'error');
+        }
+      });
+    };
+
+    window.requestOpenNextGroupRoundModal = function() {
+      if (!assertAdminSession()) return;
+      requireDrawPinVerification('Yeni Grup Turu başlatmak', () => {
+        openNextGroupRoundModal();
+      });
+    };
+
+    window.requestStartKnockoutFromGroups = function() {
+      if (!assertAdminSession()) return;
+      requireDrawPinVerification('Eleme Aşamasını başlatmak', () => {
+        startKnockoutFromGroups();
+      });
+    };
+
     function renderGroupsTab() {
       const container = document.getElementById('tab-content-groups');
       const rounds = getGroupRounds(currentTournament);
@@ -3548,9 +3966,16 @@ service cloud.firestore {
       let selectedRound = rounds.find(r => r.roundNumber === viewedGroupRound) || activeRound;
       viewedGroupRound = selectedRound.roundNumber;
 
-      const advance = selectedRound.settings?.advancePerGroup || currentTournament.settings?.advancePerGroup || 2;
+      const defaultAdvance = selectedRound.settings?.advancePerGroup || currentTournament.settings?.advancePerGroup || 2;
       const isViewingActive = activeRound && selectedRound.roundNumber === activeRound.roundNumber;
       const canManageNoShow = currentRole === 'admin' || currentRole === 'referee';
+      const isDrawUnlocked = currentRole === 'admin' && isDrawPinUnlocked(currentTournament);
+
+      const groupAdvances = (selectedRound.groups || []).map(g => getGroupAdvanceCount(g, selectedRound, currentTournament));
+      const allSameAdvance = groupAdvances.length > 0 && groupAdvances.every(v => v === groupAdvances[0]);
+      const summaryAdvanceText = allSameAdvance
+        ? `İlk <b class="text-white">${groupAdvances[0]}</b> kişi çıkar`
+        : `<b class="text-white">Gruba özel</b> çıkan sayısı aktif`;
 
       let html = '';
 
@@ -3567,10 +3992,10 @@ service cloud.firestore {
       }
 
       html += `
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex flex-col gap-1.5">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2.5 flex flex-col gap-2">
           <div class="text-[11px] sm:text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 font-extrabold">${escapeHtml(selectedRound.name)}</span>
-            <span>İlk <b class="text-white">${advance}</b> kişi çıkar</span>
+            <span>${summaryAdvanceText}</span>
             <span class="text-slate-600">•</span>
             <span>${selectedRound.settings?.isFullLeague ? 'Tam Lig' : `Kişi başı ${selectedRound.settings?.matchesPerPlayer || 2} maç`}</span>
             <span class="text-slate-600">•</span>
@@ -3579,12 +4004,17 @@ service cloud.firestore {
           <div class="flex flex-wrap items-center justify-between gap-2">
             ${currentRole === 'admin' && isViewingActive ? `
               <div class="flex flex-wrap items-center gap-1.5">
-                <button onclick="openNextGroupRoundModal()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1">
-                  <i class="fa-solid fa-layer-group"></i> Yeni Grup Turu (${selectedRound.roundNumber + 1}. Tur)
+                <button onclick="requestOpenNextGroupRoundModal()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 shadow">
+                  <i class="fa-solid ${isDrawUnlocked ? 'fa-layer-group' : 'fa-lock text-amber-200'}"></i> Yeni Grup Turu (${selectedRound.roundNumber + 1}. Tur)
                 </button>
-                <button onclick="startKnockoutFromGroups()" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center gap-1">
-                  <i class="fa-solid fa-trophy"></i> Eleme Aşamasını Başlat
+                <button onclick="requestStartKnockoutFromGroups()" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center gap-1 shadow">
+                  <i class="fa-solid ${isDrawUnlocked ? 'fa-trophy' : 'fa-lock text-amber-100'}"></i> Eleme Aşamasını Başlat
                 </button>
+                ${!isDrawUnlocked ? `
+                  <span class="text-[10px] text-amber-300/90 bg-amber-950/40 border border-amber-500/30 px-2 py-1 rounded-lg font-semibold">
+                    <i class="fa-solid fa-key mr-1"></i>İşlem için Kura PIN gerekir
+                  </span>
+                ` : ''}
               </div>
             ` : ''}
             <div class="text-[9.5px] sm:text-[10.5px] text-slate-400 leading-tight">
@@ -3597,23 +4027,44 @@ service cloud.firestore {
       html += `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">`;
       (selectedRound.groups || []).forEach(g => {
         const standings = calculateGroupStandings(g);
+        const groupAdvance = getGroupAdvanceCount(g, selectedRound, currentTournament);
+        const maxSelectable = Math.max(1, standings.length || (g.playerIds || []).length || defaultAdvance);
         const activeIdsSet = new Set((currentTournament.players || []).map(p => p.id));
         const waitingIds = (g.waitingPlayerIds || []).filter(id => activeIdsSet.has(id));
         const getName = (id) => resolvePlayerName(currentTournament, id, id);
         const showActionCol = canManageNoShow && isViewingActive;
 
         const badgeHtml = g.triangleCount === 0
-          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold">✓ Üçgensiz Kura (0 Çakışma)</span>`
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold hidden sm:inline">✓ Üçgensiz Kura</span>`
           : '';
+
+        let advanceOptionsHtml = '';
+        for (let k = 1; k <= maxSelectable; k++) {
+          advanceOptionsHtml += `<option value="${k}" ${k === groupAdvance ? 'selected' : ''}>İlk ${k} Çıkar</option>`;
+        }
+
+        const perGroupAdvanceControlHtml = currentRole === 'admin' && isViewingActive
+          ? `
+            <div class="flex items-center gap-1 bg-slate-900 border border-purple-500/40 rounded-lg px-1.5 py-0.5" title="Bu gruptan üst tura çıkacak kişi sayısını değiştir (Kura PIN gerektirir)">
+              <i class="fa-solid ${isDrawUnlocked ? 'fa-arrow-up-right-from-square text-emerald-400' : 'fa-lock text-amber-400'} text-[9px]"></i>
+              <select onchange="requestChangeGroupAdvanceCount('${g.id}', this.value); this.value='${groupAdvance}';" class="bg-transparent text-[10.5px] font-extrabold text-emerald-300 outline-none cursor-pointer">
+                ${advanceOptionsHtml}
+              </select>
+            </div>
+          `
+          : `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">İlk ${groupAdvance} Çıkar</span>`;
 
         html += `
           <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg flex flex-col">
-            <div class="px-3.5 py-2.5 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between gap-2">
+            <div class="px-3.5 py-2.5 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-2 min-w-0">
                 <h3 class="font-extrabold text-white text-xs sm:text-sm truncate">${escapeHtml(g.name)}</h3>
                 <span class="text-[11px] text-slate-400 shrink-0">(${standings.length})</span>
               </div>
-              ${badgeHtml}
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${perGroupAdvanceControlHtml}
+                ${badgeHtml}
+              </div>
             </div>
 
             <div class="w-full">
@@ -3629,32 +4080,36 @@ service cloud.firestore {
                     <th onclick="showColHint(this, 'Set Av.', 'Set Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[36px] sm:w-[50px] whitespace-nowrap cursor-pointer select-none" title="Set Averajı">Set Av.</th>
                     <th onclick="showColHint(this, 'Sayı Av.', 'Sayı Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[40px] sm:w-[54px] whitespace-nowrap cursor-pointer select-none" title="Sayı Averajı">Sayı Av.</th>
                     <th class="py-2 pl-0.5 pr-1 sm:pr-2 font-bold text-center text-white w-[30px] sm:w-[44px] whitespace-nowrap" title="Puan">Puan</th>
-                    ${showActionCol ? `<th class="py-2 pr-1.5 font-bold text-right w-[46px] sm:w-[58px]"></th>` : ''}
+                    ${showActionCol ? `<th class="py-2 pr-1.5 font-bold text-right w-[54px] sm:w-[66px]"></th>` : ''}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/70">
                   ${standings.map((r, idx) => {
-                    const qualifies = !r.noShow && idx < advance;
+                    const qualifies = !r.noShow && idx < groupAdvance;
                     return `
-                      <tr class="${r.noShow ? 'opacity-45 bg-red-950/10' : qualifies ? 'bg-emerald-950/20' : 'hover:bg-slate-800/30'}">
-                        <td class="py-2 pl-1.5 sm:pl-2 pr-0.5 font-black ${qualifies ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
-                        <td class="py-2 px-1 font-semibold ${r.noShow ? 'line-through text-slate-400' : 'text-white'} truncate" title="${escapeHtml(r.name)}">
-                          ${escapeHtml(r.name)}${r.noShow ? ' <span class="text-[8px] text-red-400 font-bold">(YOK)</span>' : ''}
+                      <tr class="${r.noShow ? 'bg-red-950/15' : qualifies ? 'bg-emerald-950/20' : 'hover:bg-slate-800/30'}">
+                        <td class="py-2 pl-1.5 sm:pl-2 pr-0.5 font-black ${r.noShow ? 'text-red-400/70' : qualifies ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
+                        <td class="py-2 px-1 font-semibold ${r.noShow ? 'line-through text-slate-400 opacity-70' : 'text-white'} truncate" title="${escapeHtml(r.name)}">
+                          ${escapeHtml(r.name)}${r.noShow ? ' <span class="text-[8px] text-red-400 font-bold no-underline inline-block">(YOK)</span>' : ''}
                         </td>
-                        <td class="py-2 px-0.5 text-center text-slate-300 tabular-nums">${r.played}</td>
-                        <td class="py-2 px-0.5 text-center text-emerald-400 font-bold tabular-nums">${r.won}</td>
-                        <td class="py-2 px-0.5 text-center text-red-400 tabular-nums">${r.lost}</td>
-                        <td class="py-2 px-0.5 text-center text-slate-300 tabular-nums">${r.setsWon}-${r.setsLost}</td>
-                        <td class="py-2 px-0.5 text-center font-mono tabular-nums ${r.setDiff > 0 ? 'text-emerald-400' : r.setDiff < 0 ? 'text-red-400' : 'text-slate-400'}">${r.setDiff > 0 ? '+' : ''}${r.setDiff}</td>
-                        <td class="py-2 px-0.5 text-center font-mono tabular-nums ${r.ptsDiff > 0 ? 'text-emerald-400' : r.ptsDiff < 0 ? 'text-red-400' : 'text-slate-400'}">${r.ptsDiff > 0 ? '+' : ''}${r.ptsDiff}</td>
-                        <td class="py-2 pl-0.5 pr-1 sm:pr-2 text-center font-black text-white tabular-nums">${r.points}</td>
+                        <td class="py-2 px-0.5 text-center ${r.noShow ? 'opacity-50' : ''} text-slate-300 tabular-nums">${r.played}</td>
+                        <td class="py-2 px-0.5 text-center ${r.noShow ? 'opacity-50' : ''} text-emerald-400 font-bold tabular-nums">${r.won}</td>
+                        <td class="py-2 px-0.5 text-center ${r.noShow ? 'opacity-50' : ''} text-red-400 tabular-nums">${r.lost}</td>
+                        <td class="py-2 px-0.5 text-center ${r.noShow ? 'opacity-50' : ''} text-slate-300 tabular-nums">${r.setsWon}-${r.setsLost}</td>
+                        <td class="py-2 px-0.5 text-center ${r.noShow ? 'opacity-50' : ''} font-mono tabular-nums ${r.setDiff > 0 ? 'text-emerald-400' : r.setDiff < 0 ? 'text-red-400' : 'text-slate-400'}">${r.setDiff > 0 ? '+' : ''}${r.setDiff}</td>
+                        <td class="py-2 px-0.5 text-center ${r.noShow ? 'opacity-50' : ''} font-mono tabular-nums ${r.ptsDiff > 0 ? 'text-emerald-400' : r.ptsDiff < 0 ? 'text-red-400' : 'text-slate-400'}">${r.ptsDiff > 0 ? '+' : ''}${r.ptsDiff}</td>
+                        <td class="py-2 pl-0.5 pr-1 sm:pr-2 text-center ${r.noShow ? 'opacity-50' : ''} font-black text-white tabular-nums">${r.points}</td>
                         ${showActionCol ? `
                           <td class="py-2 pr-1.5 text-right">
                             ${!r.noShow ? `
                               <button onclick="openNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-red-600/15 hover:bg-red-600/30 text-red-400 border border-red-500/30 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap" title="Gelmeyen oyuncuyu işaretle">
                                 Gelmedi
                               </button>
-                            ` : '<span class="text-[9px] text-slate-500">—</span>'}
+                            ` : `
+                              <button onclick="openUndoNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap inline-flex items-center gap-0.5" title="Gelmedi işlemini geri al ve maçlarını devam ettir">
+                                <i class="fa-solid fa-rotate-left text-[8px]"></i> Geri Al
+                              </button>
+                            `}
                           </td>
                         ` : ''}
                       </tr>
@@ -4028,7 +4483,7 @@ service cloud.firestore {
             <h3 class="text-lg font-bold text-white">Eleme Ağacı Henüz Başlatılmadı</h3>
             <p class="text-slate-400 text-sm">Grup maçları tamamlandığında yönetici "Eleme Aşamasını Başlat" butonuna basarak ağacı ve üçüncülük maçını oluşturabilir.</p>
             ${currentRole === 'admin' && currentTournament.format === 'group_knockout' ? `
-              <button onclick="startKnockoutFromGroups()" class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">
+              <button onclick="requestStartKnockoutFromGroups()" class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">
                 <i class="fa-solid fa-trophy mr-1"></i> Eleme Aşamasını Başlat
               </button>
             ` : ''}
@@ -4230,12 +4685,52 @@ service cloud.firestore {
         return;
       }
 
+      const t = currentTournament;
+      const pinConfigured = isDrawPinConfigured(t);
+      const pinUnlocked = isDrawPinUnlocked(t);
+
+      // Yönetici yetkisindekiler için bile Oyuncular & Kura sayfası aktif Kura PIN doğrulanmadan açılmaz!
+      if (!pinConfigured || !pinUnlocked) {
+        container.innerHTML = `
+          <div class="bg-slate-900/80 border border-purple-500/40 rounded-2xl p-6 sm:p-10 text-center max-w-lg mx-auto shadow-2xl space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-purple-600/20 text-purple-300 border border-purple-500/40 flex items-center justify-center text-2xl mx-auto">
+              <i class="fa-solid ${pinConfigured ? 'fa-lock' : 'fa-shield-halved'}"></i>
+            </div>
+            <div class="space-y-1.5">
+              <h3 class="text-base sm:text-lg font-black text-white">
+                ${pinConfigured ? 'Oyuncular & Kura Sayfası Kilitli' : 'Oyuncular & Kura PIN Belirleme Gerekli'}
+              </h3>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                ${pinConfigured
+                  ? 'Yönetici yetkisindekilerin bu sayfada işlem yapabilmesi için bir yönetici tarafından belirlenen aktif <b>Oyuncular &amp; Kura PIN</b> kodunu girmeniz gerekmektedir.'
+                  : 'Bu turnuva için henüz <b>Oyuncular &amp; Kura PIN</b> kodu tanımlanmamış. Sayfayı açmak ve kura işlemlerini korumak için 4-8 haneli özel bir PIN oluşturun.'}
+              </p>
+            </div>
+            <div class="text-[11px] text-emerald-300/90 bg-emerald-950/35 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-center justify-center gap-2">
+              <i class="fa-solid fa-lock text-emerald-400"></i>
+              <span>SHA-256 + Salt ile şifrelenir • Kodda veya araçlarda görüntülenmez</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              ${pinConfigured ? `
+                <button onclick="openUnlockDrawPinModal('Oyuncular & Kura sayfasını açmak')" class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-extrabold shadow-lg flex items-center gap-1.5">
+                  <i class="fa-solid fa-unlock"></i> Aktif PIN ile Sayfayı Aç
+                </button>
+              ` : `
+                <button onclick="openSetupDrawPinModal('Oyuncular & Kura sayfasını açmak')" class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-extrabold shadow-lg flex items-center gap-1.5">
+                  <i class="fa-solid fa-key"></i> Yeni Kura PIN Oluştur
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
       const existingTextarea = document.getElementById('bulk-players-input');
       if (existingTextarea && existingTextarea.value !== playerDraftText) {
         playerDraftText = existingTextarea.value;
       }
 
-      const t = currentTournament;
       const players = t.players || [];
       const activeRoundMatchPlayerIds = new Set();
       Object.values(tournamentMatches).forEach(m => {
@@ -4246,7 +4741,7 @@ service cloud.firestore {
       const rounds = getGroupRounds(t);
       const activeRound = getActiveGroupRound(t);
       const hasMatches = Object.keys(tournamentMatches).length > 0;
-      const qualifiedInfo = activeRound ? getQualifiedPlayersFromRound(activeRound) : { flat: [] };
+      const qualifiedInfo = activeRound ? getQualifiedPlayersFromRound(activeRound, t) : { flat: [] };
       const koDrawMode = t.settings?.knockoutDrawMode || 'fixed';
       const isHashedSec = Boolean(t.adminPinHash && t.refereePinHash && t.pinSalt);
 
@@ -4313,6 +4808,22 @@ service cloud.firestore {
       }
 
       container.innerHTML = `
+        <!-- Oyuncular & Kura PIN Durum ve Yönetim Şeridi -->
+        <div class="bg-purple-950/25 border border-purple-500/40 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs text-purple-200">
+            <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[11px]"><i class="fa-solid fa-unlock"></i></span>
+            <span><b>Oyuncular &amp; Kura Kilidi Açık</b> <span class="text-slate-400 hidden sm:inline">• SHA-256 korumalı oturum aktif</span></span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button onclick="openChangeDrawPinModal()" class="px-2.5 py-1.5 rounded-lg bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors">
+              <i class="fa-solid fa-key text-[10px]"></i> Kura PIN'ini Değiştir
+            </button>
+            <button onclick="lockDrawPinManually()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition-colors">
+              <i class="fa-solid fa-lock text-[10px] text-amber-400"></i> Kilitle
+            </button>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5">
           <div class="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3">
             <h3 class="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5">
@@ -4369,7 +4880,7 @@ service cloud.firestore {
                     <input id="adm-group-count" type="number" min="1" max="16" value="${t.settings?.groupCount || 2}" oninput="updateDrawValidationUI()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white" />
                   </div>
                   <div>
-                    <label class="block text-[10px] text-slate-400 mb-0.5">Çıkan (İlk N)</label>
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Varsayılan Çıkan</label>
                     <input id="adm-advance" type="number" min="1" max="16" value="${t.settings?.advancePerGroup || 2}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white" />
                   </div>
                   <div>
@@ -4414,7 +4925,7 @@ service cloud.firestore {
                   <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">Aktif: ${escapeHtml(activeRound.name)}</span>
                 </div>
                 <p class="text-[11px] text-slate-300 leading-relaxed">
-                  <b>${escapeHtml(activeRound.name)}</b> içindeki ${(activeRound.groups || []).length} gruptan ilk <b>${activeRound.settings?.advancePerGroup || 2}</b>'er kişi (toplam <b class="text-emerald-400">${qualifiedInfo.flat.length} oyuncu</b>) üst tura çıkar:
+                  <b>${escapeHtml(activeRound.name)}</b> içindeki ${(activeRound.groups || []).length} gruptan toplam <b class="text-emerald-400">${qualifiedInfo.flat.length} oyuncu</b> üst tura çıkar:
                 </p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button onclick="openNextGroupRoundModal()" class="py-2 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] shadow flex items-center justify-center gap-1.5">
@@ -4450,15 +4961,15 @@ service cloud.firestore {
                   </span>
                 </div>
                 <div class="flex justify-between items-center">
-                  <span>Yönetici PIN:</span>
+                  <span>Yönetici &amp; Hakem PIN:</span>
                   <span class="font-mono text-purple-300 font-bold flex items-center gap-1">
-                    <i class="fa-solid fa-lock text-[10px] text-purple-400"></i> ${isHashedSec ? 'SHA-256 Şifreli (Düz Metin Gizli)' : 'Şifrelenmemiş (Güncelleyin)'}
+                    <i class="fa-solid fa-lock text-[10px] text-purple-400"></i> SHA-256 Şifreli (Düz Metin Gizli)
                   </span>
                 </div>
                 <div class="flex justify-between items-center">
-                  <span>Hakem PIN:</span>
-                  <span class="font-mono text-emerald-300 font-bold flex items-center gap-1">
-                    <i class="fa-solid fa-lock text-[10px] text-emerald-400"></i> ${isHashedSec ? 'SHA-256 Şifreli (Düz Metin Gizli)' : 'Şifrelenmemiş (Güncelleyin)'}
+                  <span>Oyuncular &amp; Kura PIN:</span>
+                  <span class="font-mono text-amber-300 font-bold flex items-center gap-1">
+                    <i class="fa-solid fa-lock text-[10px] text-amber-400"></i> SHA-256 Şifreli (Düz Metin Gizli)
                   </span>
                 </div>
                 <div class="flex justify-between items-center"><span>Yetkili Yönetici Cihazı:</span> <span class="text-slate-200 font-semibold">${(Array.isArray(t.adminUids) ? t.adminUids.length : (t.creatorUid ? 1 : 0))} Cihaz (UID Korumalı)</span></div>
@@ -4466,7 +4977,7 @@ service cloud.firestore {
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 <button onclick="openUpdatePinsModal()" class="py-2 px-2.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
-                  <i class="fa-solid fa-key text-[10px]"></i> PIN Değiştir
+                  <i class="fa-solid fa-key text-[10px]"></i> Rol PIN Değiştir
                 </button>
                 <button onclick="confirmRegenerateTournamentCode()" class="py-2 px-2.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[11px] font-bold flex items-center justify-center gap-1">
                   <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Kod Yenile
@@ -4485,7 +4996,7 @@ service cloud.firestore {
     }
 
     window.confirmDeleteTournamentForAll = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       openModal(
         '1. Onay: Turnuvayı Silmek İstiyor musunuz?',
         `
@@ -4506,7 +5017,7 @@ service cloud.firestore {
     };
 
     window.confirmDeleteTournamentForAllSecondStep = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       openModal(
         '2. Onay (Silme Talebi Gönder): Emin misiniz?',
         `
@@ -4527,7 +5038,7 @@ service cloud.firestore {
     };
 
     window.requestDeleteTournamentForAll = async function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       if (!(await ensureFirebaseAuth())) {
         showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
         return;
@@ -4555,7 +5066,7 @@ service cloud.firestore {
     };
 
     window.cancelDeleteTournamentRequest = async function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const tId = currentTournament.id;
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId), {
@@ -4607,6 +5118,7 @@ service cloud.firestore {
         removeSavedTournamentId(tId);
         saveHiddenTournamentIds(getHiddenTournamentIds().filter(x => x !== tId));
         saveVerifiedHashForTournament(tId, 'spectator', null);
+        lockDrawPinSession(tId);
         allTournaments = allTournaments.filter(x => x.id !== tId);
 
         if (isCurrentlyOpen) {
@@ -4705,7 +5217,7 @@ service cloud.firestore {
     };
 
     window.addBulkPlayers = async function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const textarea = document.getElementById('bulk-players-input');
       if (!textarea) return;
       const lines = textarea.value
@@ -4755,7 +5267,7 @@ service cloud.firestore {
     };
 
     window.saveSettingsAndDraw = async function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       if (t.format === 'group_knockout') {
         const groupCount = Math.max(1, parseInt(document.getElementById('adm-group-count')?.value) || 2);
@@ -4798,7 +5310,7 @@ service cloud.firestore {
     };
 
     window.openRemovePlayerModal = function(pid) {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const player = (currentTournament.players || []).find(p => p.id === pid);
       if (!player) return;
       const playerHasMatches = Object.values(tournamentMatches).some(m => m.p1Id === pid || m.p2Id === pid);
@@ -4817,7 +5329,7 @@ service cloud.firestore {
 
     window.confirmRemovePlayer = async function(pid) {
       closeModal();
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       const player = (t.players || []).find(p => p.id === pid);
       if (!player) return;
@@ -4859,7 +5371,7 @@ service cloud.firestore {
     };
 
     window.restoreRemovedPlayer = async function(pid) {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       const removedPlayer = (t.removedPlayers || []).find(p => p.id === pid);
       if (!removedPlayer) return;
@@ -4902,7 +5414,7 @@ service cloud.firestore {
     };
 
     window.openNextGroupRoundModal = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const activeRound = getActiveGroupRound(currentTournament);
       if (!activeRound) {
         showToast('Önce 1. Tur grup kurasını çekmelisiniz.', 'warning');
@@ -4910,7 +5422,7 @@ service cloud.firestore {
       }
 
       const nextRoundNum = activeRound.roundNumber + 1;
-      const { flat: qualifiers } = getQualifiedPlayersFromRound(activeRound);
+      const { flat: qualifiers } = getQualifiedPlayersFromRound(activeRound, currentTournament);
       if (qualifiers.length < 4) {
         showToast('Yeni grup turu için en az 4 çıkan oyuncu gereklidir (daha az kişi için Eleme Aşamasına geçebilirsiniz).', 'warning');
         return;
@@ -4985,14 +5497,14 @@ service cloud.firestore {
     };
 
     window.startNextGroupRoundDraw = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const gCount = Math.max(1, parseInt(document.getElementById('nr-group-count')?.value) || 2);
       const advance = Math.max(1, parseInt(document.getElementById('nr-advance')?.value) || 2);
       const k = Math.max(1, parseInt(document.getElementById('nr-matches-per-player')?.value) || 2);
       const isFullLeague = !!document.getElementById('nr-full-league')?.checked;
 
       const activeRound = getActiveGroupRound(currentTournament);
-      const { byGroup, flat: qualifiers } = getQualifiedPlayersFromRound(activeRound);
+      const { byGroup, flat: qualifiers } = getQualifiedPlayersFromRound(activeRound, currentTournament);
       if (qualifiers.length < 2) return;
 
       const nextRoundConfig = {
@@ -5035,7 +5547,7 @@ service cloud.firestore {
     };
 
     async function finalizeNextGroupRound(cfg) {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       const existingRounds = getGroupRounds(t);
       const effGCount = Math.min(cfg.groupCount, Math.floor(cfg.qualifiers.length / 2) || 1);
@@ -5047,7 +5559,9 @@ service cloud.firestore {
           id: `r${cfg.roundNumber}_g${i}`,
           name: `${letters[i]} Grubu`,
           playerIds: [],
+          advanceCount: cfg.advancePerGroup,
           noShowPlayerIds: [],
+          noShowLogs: {},
           waitingPlayerIds: [],
           isFullLeague: cfg.isFullLeague,
           triangleCount: 0
@@ -5142,7 +5656,7 @@ service cloud.firestore {
     }
 
     window.confirmRollbackLastGroupRound = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const rounds = getGroupRounds(currentTournament);
       if (rounds.length <= 1) return;
       const last = rounds[rounds.length - 1];
@@ -5157,7 +5671,7 @@ service cloud.firestore {
     };
 
     window.executeRollbackLastGroupRound = async function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       const rounds = getGroupRounds(t);
       if (rounds.length <= 1) return;
@@ -5547,7 +6061,7 @@ service cloud.firestore {
     }
 
     async function finalizeDraw() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       const shuffledPlayers = shuffleArray(t.players || []);
       if (shuffledPlayers.length < 2) {
@@ -5590,7 +6104,9 @@ service cloud.firestore {
             id: `r1_g${i}`,
             name: `${letters[i] || (i + 1) + '.'} Grubu`,
             playerIds: [],
+            advanceCount: advancePerGroup,
             noShowPlayerIds: [],
+            noShowLogs: {},
             waitingPlayerIds: [],
             isFullLeague,
             triangleCount: 0
@@ -5678,7 +6194,7 @@ service cloud.firestore {
     }
 
     window.startVisualDraw = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const players = currentTournament?.players || [];
       if (players.length < 2) {
         showToast('Kura çekmek için en az 2 oyuncu eklemelisiniz.', 'warning');
@@ -5732,16 +6248,19 @@ service cloud.firestore {
     };
 
     window.startKnockoutFromGroups = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const activeRound = getActiveGroupRound(currentTournament);
       if (!currentTournament || !activeRound || (activeRound.groups || []).length === 0) {
         showToast('Önce grup kurasını çekmelisiniz.', 'warning');
         return;
       }
-      const advance = activeRound.settings?.advancePerGroup || currentTournament.settings?.advancePerGroup || 2;
       const pendingGroupMatches = Object.values(tournamentMatches).filter(
         m => m.stage === 'group' && (m.groupRound || 1) === activeRound.roundNumber && (m.status === 'pending' || m.status === 'live')
       ).length;
+
+      const groupBreakdownText = (activeRound.groups || [])
+        .map(g => `${escapeHtml(g.name)} (İlk <b>${getGroupAdvanceCount(g, activeRound, currentTournament)}</b>)`)
+        .join(', ');
 
       const warningHtml = pendingGroupMatches > 0
         ? `<div class="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs mb-3"><i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i> ${escapeHtml(activeRound.name)} içinde henüz tamamlanmamış <b>${pendingGroupMatches}</b> maç var. Yine de mevcut sıralamaya göre eleme ağacını başlatabilirsiniz.</div>`
@@ -5751,7 +6270,7 @@ service cloud.firestore {
         <div class="space-y-3 text-left">
           ${warningHtml}
           <p class="text-xs text-slate-300">
-            <b>${escapeHtml(activeRound.name)}</b> içindeki her gruptan ilk <b>${advance}</b> oyuncu Eleme Ağacına yerleştirilecektir. Yarı finalde kaybedenler otomatik olarak <b>Üçüncülük Maçı</b> oynayacaktır. (Varsa mevcut eleme maçları yenilenir.)
+            <b>${escapeHtml(activeRound.name)}</b> içindeki gruplardan (${groupBreakdownText}) çıkan oyuncular Eleme Ağacına yerleştirilecektir. Yarı finalde kaybedenler otomatik olarak <b>Üçüncülük Maçı</b> oynayacaktır. (Varsa mevcut eleme maçları yenilenir.)
           </p>
           <div class="space-y-2 pt-1">
             <div class="text-[11px] font-bold uppercase text-slate-400">Eşleştirme Yöntemi Seçin</div>
@@ -5810,7 +6329,7 @@ service cloud.firestore {
     };
 
     window.confirmStartKnockoutFromGroups = function() {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const modeInput = document.querySelector('input[name="ko-pairing-mode"]:checked');
       const pairingMode = modeInput ? modeInput.value : 'cross';
       const drawModeInput = document.querySelector('input[name="ko-group-draw-mode"]:checked');
@@ -5820,8 +6339,10 @@ service cloud.firestore {
       if (!activeRound) return;
 
       const groups = activeRound.groups || [];
-      const advance = activeRound.settings?.advancePerGroup || t.settings?.advancePerGroup || 2;
-      const byGroup = groups.map(g => calculateGroupStandings(g).filter(r => !r.noShow).slice(0, advance));
+      const byGroup = groups.map(g => {
+        const gAdvance = getGroupAdvanceCount(g, activeRound, t);
+        return calculateGroupStandings(g).filter(r => !r.noShow).slice(0, gAdvance);
+      });
 
       let qualifiers = [];
       let isPrePaired = false;
@@ -5921,7 +6442,7 @@ service cloud.firestore {
     };
 
     async function finalizeKnockoutFromGroups(qualifiers, pairingMode, knockoutDrawMode = 'fixed', isPrePaired = false) {
-      if (!assertAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
       const updatedSettings = {
         ...(t.settings || {}),
@@ -6159,7 +6680,8 @@ service cloud.firestore {
       const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
       const toCancel = groupMatches.filter(m => (m.status === 'pending' || m.status === 'live') && (m.p1Id === absentPlayerId || m.p2Id === absentPlayerId));
 
-      const poolSet = new Set(group.waitingPlayerIds || []);
+      const prevWaitingSet = new Set(group.waitingPlayerIds || []);
+      const poolSet = new Set(prevWaitingSet);
       poolSet.delete(absentPlayerId);
       toCancel.forEach(m => {
         const oppId = m.p1Id === absentPlayerId ? m.p2Id : m.p1Id;
@@ -6182,7 +6704,16 @@ service cloud.firestore {
       });
 
       const { pairs, leftovers } = findBestDuplicateFreeMatching(poolIds, forbiddenSet, pendingAdj);
-      pendingNoShowPlan = { groupId, roundNumber: round.roundNumber, absentPlayerId, absentPlayerName: absentPlayer.name, toCancel, pairs, leftovers };
+      pendingNoShowPlan = {
+        groupId,
+        roundNumber: round.roundNumber,
+        absentPlayerId,
+        absentPlayerName: absentPlayer.name,
+        toCancel,
+        pairs,
+        leftovers,
+        prevWaitingIds: Array.from(prevWaitingSet)
+      };
 
       const getName = (id) => (currentTournament.players || []).find(p => p.id === id)?.name || id;
 
@@ -6232,49 +6763,74 @@ service cloud.firestore {
     window.confirmNoShow = async function() {
       if (!assertRefereeOrAdminSession()) return;
       if (!pendingNoShowPlan || !currentTournament) return;
-      const { groupId, roundNumber, absentPlayerId, absentPlayerName, toCancel, pairs, leftovers } = pendingNoShowPlan;
+      const { groupId, roundNumber, absentPlayerId, absentPlayerName, toCancel, pairs, leftovers, prevWaitingIds } = pendingNoShowPlan;
       const t = currentTournament;
       const getName = (id) => (t.players || []).find(p => p.id === id)?.name || id;
       closeModal();
+
+      const now = Date.now();
+      const replacementPayloads = pairs.map(([a, b], idx) => {
+        const mid = `m_${groupId}_rep_${now}_${idx}`;
+        return {
+          id: mid,
+          tournamentId: t.id,
+          stage: 'group',
+          groupRound: roundNumber,
+          groupId,
+          p1Id: a, p2Id: b,
+          p1Name: getName(a), p2Name: getName(b),
+          status: 'pending',
+          tableNumber: '',
+          tableNo: '',
+          setsToWin: t.settings.setsToWin || 2,
+          pointsToWin: t.settings.pointsToWin || 11,
+          p1Sets: 0, p2Sets: 0,
+          currentP1Score: 0, currentP2Score: 0,
+          setHistory: [],
+          winnerId: null,
+          isBye: false,
+          isReplacement: true,
+          replacementForPlayerId: absentPlayerId,
+          replacementNote: `${absentPlayerName} gelmediği için telafi maçı`,
+          updatedAt: now
+        };
+      });
+
+      const noShowLogEntry = {
+        absentPlayerId,
+        cancelledMatchIds: toCancel.map(m => m.id),
+        replacementMatchIds: replacementPayloads.map(m => m.id),
+        prevWaitingPlayerIds: prevWaitingIds || [],
+        addedWaitingPlayerIds: leftovers.filter(id => !(prevWaitingIds || []).includes(id)),
+        createdAt: now
+      };
 
       try {
         await updateGroupInTournament(groupId, g => ({
           ...g,
           noShowPlayerIds: Array.from(new Set([...(g.noShowPlayerIds || []), absentPlayerId])),
+          noShowLogs: {
+            ...(g.noShowLogs || {}),
+            [absentPlayerId]: noShowLogEntry
+          },
           waitingPlayerIds: leftovers
         }));
 
         await Promise.all(toCancel.map(m =>
           setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), {
-            ...m, status: 'cancelled', cancelReason: 'no_show', updatedAt: Date.now()
+            ...m,
+            status: 'cancelled',
+            cancelReason: 'no_show',
+            cancelledByNoShowPlayerId: absentPlayerId,
+            activeRefSessionId: null,
+            refHeartbeatAt: null,
+            updatedAt: now
           })
         ));
 
-        await Promise.all(pairs.map(([a, b], idx) => {
-          const mid = `m_${groupId}_rep_${Date.now()}_${idx}`;
-          return setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${mid}`), {
-            id: mid,
-            tournamentId: t.id,
-            stage: 'group',
-            groupRound: roundNumber,
-            groupId,
-            p1Id: a, p2Id: b,
-            p1Name: getName(a), p2Name: getName(b),
-            status: 'pending',
-            tableNumber: '',
-            tableNo: '',
-            setsToWin: t.settings.setsToWin || 2,
-            pointsToWin: t.settings.pointsToWin || 11,
-            p1Sets: 0, p2Sets: 0,
-            currentP1Score: 0, currentP2Score: 0,
-            setHistory: [],
-            winnerId: null,
-            isBye: false,
-            isReplacement: true,
-            replacementNote: `${absentPlayerName} gelmediği için telafi maçı`,
-            updatedAt: Date.now()
-          });
-        }));
+        await Promise.all(replacementPayloads.map(rep =>
+          setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${rep.id}`), rep)
+        ));
 
         showToast(`${absentPlayerName} gelmedi işaretlendi, ${pairs.length} telafi maçı eklendi!`, 'success');
       } catch (err) {
@@ -6282,6 +6838,171 @@ service cloud.firestore {
         showToast('İşlem sırasında hata oluştu.', 'error');
       }
       pendingNoShowPlan = null;
+    };
+
+    // ==========================================
+    // GELMEDİ İŞLEMİNİ GERİ ALMA & MAÇLARI DEVAM ETTİRME
+    // ==========================================
+    window.openUndoNoShowModal = function(groupId, playerId) {
+      if (!assertRefereeOrAdminSession()) return;
+      const found = findGroupWithRound(currentTournament, groupId);
+      const player = (currentTournament.players || []).find(p => p.id === playerId);
+      if (!found || !player) return;
+      const { group } = found;
+
+      const noShowSet = new Set(group.noShowPlayerIds || []);
+      const log = (group.noShowLogs && group.noShowLogs[playerId]) || null;
+
+      const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
+      const cancelledByLogIds = new Set(log ? (log.cancelledMatchIds || []) : []);
+
+      // Bu oyuncunun gelmedi nedeniyle iptal edilen maçlarını bul
+      const restorableMatches = groupMatches.filter(m => {
+        if (m.status !== 'cancelled') return false;
+        const isPlayersMatch = (m.p1Id === playerId || m.p2Id === playerId) && (m.cancelReason === 'no_show' || cancelledByLogIds.has(m.id));
+        if (!isPlayersMatch) return false;
+        const oppId = m.p1Id === playerId ? m.p2Id : m.p1Id;
+        // Rakip de hala "gelmedi" durumundaysa o maç şimdilik iptal kalır
+        if (oppId && noShowSet.has(oppId)) return false;
+        return true;
+      });
+
+      const repByLogIds = new Set(log ? (log.replacementMatchIds || []) : []);
+      const removableReplacements = groupMatches.filter(m => {
+        if (!m.isReplacement) return false;
+        const belongsToThisEvent = repByLogIds.has(m.id) || m.replacementForPlayerId === playerId;
+        if (!belongsToThisEvent) return false;
+        // Henüz oynanmamış (pending) telafi maçları kaldırılır; oynanmış/canlı olanlar korunur
+        return m.status === 'pending';
+      });
+
+      const playedReplacements = groupMatches.filter(m => {
+        if (!m.isReplacement) return false;
+        const belongsToThisEvent = repByLogIds.has(m.id) || m.replacementForPlayerId === playerId;
+        return belongsToThisEvent && (m.status === 'live' || m.status === 'completed');
+      });
+
+      const body = `
+        <div class="space-y-3 text-left max-h-[65vh] overflow-y-auto pr-1">
+          <p class="text-xs text-slate-300">
+            <b class="text-emerald-400">${escapeHtml(player.name)}</b> üzerindeki <b>Gelmedi</b> kaydı kaldırılacak ve eşleşmeleri kaldığı yerden devam ettirilecektir:
+          </p>
+
+          <div class="bg-emerald-950/25 border border-emerald-500/35 rounded-xl p-3 space-y-1.5">
+            <div class="text-[11px] font-bold uppercase text-emerald-400">Yeniden Aktif Edilecek Maçlar (${restorableMatches.length})</div>
+            ${restorableMatches.length === 0 ? `<div class="text-xs text-slate-400">Geri yüklenecek iptal maç bulunmuyor.</div>` : restorableMatches.map(m => `
+              <div class="text-xs text-white font-semibold flex items-center justify-between">
+                <span>${escapeHtml(resolvePlayerName(currentTournament, m.p1Id, m.p1Name))} vs ${escapeHtml(resolvePlayerName(currentTournament, m.p2Id, m.p2Name))}</span>
+                <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-bold">Sıradaki Maç</span>
+              </div>
+            `).join('')}
+          </div>
+
+          ${removableReplacements.length > 0 ? `
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
+              <div class="text-[11px] font-bold uppercase text-amber-400">Kaldırılacak Oynanmamış Telafi Maçları (${removableReplacements.length})</div>
+              ${removableReplacements.map(m => `
+                <div class="text-xs text-slate-300 flex items-center justify-between">
+                  <span>${escapeHtml(resolvePlayerName(currentTournament, m.p1Id, m.p1Name))} vs ${escapeHtml(resolvePlayerName(currentTournament, m.p2Id, m.p2Name))}</span>
+                  <span class="text-[10px] text-amber-400 font-bold">Kaldırılacak</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${playedReplacements.length > 0 ? `
+            <div class="p-2.5 rounded-xl bg-blue-950/35 border border-blue-500/35 text-blue-200 text-[11px]">
+              <i class="fa-solid fa-circle-info text-blue-400 mr-1"></i>
+              Daha önce oynanmış veya canlıdaki <b>${playedReplacements.length}</b> telafi maçı sonuçları bozulmaması için korunacaktır.
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      const actions = `
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Vazgeç</button>
+        <button onclick="confirmUndoNoShow('${groupId}', '${playerId}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold"><i class="fa-solid fa-rotate-left mr-1"></i> Geri Al ve Devam Ettir</button>
+      `;
+      openModal('Gelmedi İşlemini Geri Al', body, actions);
+    };
+
+    window.confirmUndoNoShow = async function(groupId, playerId) {
+      if (!assertRefereeOrAdminSession()) return;
+      const found = findGroupWithRound(currentTournament, groupId);
+      const player = (currentTournament.players || []).find(p => p.id === playerId);
+      if (!found || !player) return;
+      const { group } = found;
+      const t = currentTournament;
+      closeModal();
+
+      const updatedNoShowIds = (group.noShowPlayerIds || []).filter(id => id !== playerId);
+      const remainingNoShowSet = new Set(updatedNoShowIds);
+      const log = (group.noShowLogs && group.noShowLogs[playerId]) || null;
+
+      const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
+      const cancelledByLogIds = new Set(log ? (log.cancelledMatchIds || []) : []);
+      const repByLogIds = new Set(log ? (log.replacementMatchIds || []) : []);
+
+      // 1) İptal edilmiş maçları geri aç (eğer rakibi de artık "gelmedi" değilse)
+      const matchesToRestore = groupMatches.filter(m => {
+        if (m.status !== 'cancelled') return false;
+        const isPlayersMatch = (m.p1Id === playerId || m.p2Id === playerId) && (m.cancelReason === 'no_show' || cancelledByLogIds.has(m.id));
+        if (!isPlayersMatch) return false;
+        const oppId = m.p1Id === playerId ? m.p2Id : m.p1Id;
+        if (oppId && remainingNoShowSet.has(oppId)) return false;
+        return true;
+      });
+
+      // 2) Sadece bu gelmedi olayı için açılmış ve henüz oynanmamış (pending) telafi maçlarını sil
+      const replacementsToDelete = groupMatches.filter(m => {
+        if (!m.isReplacement || m.status !== 'pending') return false;
+        return repByLogIds.has(m.id) || m.replacementForPlayerId === playerId;
+      });
+
+      // 3) Etkilenen oyuncuları waitingPlayerIds listesinden temizle (çünkü orijinal maçları geri döndü)
+      const affectedOpponentIds = new Set();
+      matchesToRestore.forEach(m => {
+        if (m.p1Id && m.p1Id !== playerId) affectedOpponentIds.add(m.p1Id);
+        if (m.p2Id && m.p2Id !== playerId) affectedOpponentIds.add(m.p2Id);
+      });
+      if (log && Array.isArray(log.addedWaitingPlayerIds)) {
+        log.addedWaitingPlayerIds.forEach(id => affectedOpponentIds.add(id));
+      }
+
+      const nextWaitingIds = (group.waitingPlayerIds || []).filter(
+        id => id !== playerId && !affectedOpponentIds.has(id)
+      );
+
+      const nextLogs = { ...(group.noShowLogs || {}) };
+      delete nextLogs[playerId];
+
+      try {
+        await updateGroupInTournament(groupId, g => ({
+          ...g,
+          noShowPlayerIds: updatedNoShowIds,
+          noShowLogs: nextLogs,
+          waitingPlayerIds: nextWaitingIds
+        }));
+
+        await Promise.all(matchesToRestore.map(m =>
+          setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), {
+            ...m,
+            status: 'pending',
+            cancelReason: null,
+            cancelledByNoShowPlayerId: null,
+            updatedAt: Date.now()
+          })
+        ));
+
+        await Promise.all(replacementsToDelete.map(m =>
+          deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`))
+        ));
+
+        showToast(`${player.name} için Gelmedi işlemi geri alındı; maçları kaldığı yerden devam ediyor!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gelmedi işlemi geri alınırken hata oluştu.', 'error');
+      }
     };
 
     window.openManualMatchModal = function(groupId, waitingPlayerId) {
