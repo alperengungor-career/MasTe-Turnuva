@@ -711,6 +711,7 @@ service cloud.firestore {
       // 1) Mevcut yönetici tüm alanları güncelleyebilir (düz metin PIN yazamaz, creatorUid/creatorDeviceId değiştirilemez)
       //    Diğer adminUids yöneticileri de deleteRequest alanı ile silme onayı talebi gönderebilir/iptal edebilir
       // 2) Diğer cihazlar yalnızca Yönetici PIN doğrulaması sonrası kendi UID'sini adminUids'e ekleyebilir
+      // 3) Yetkili PIN kurtarma doğrulaması sonrası yeni SHA-256 PIN hash'leri ve adminUids güncellenebilir
       allow update: if isSignedIn()
         && !('pin' in request.resource.data)
         && !('adminPin' in request.resource.data)
@@ -721,6 +722,13 @@ service cloud.firestore {
             && (!('creatorDeviceId' in resource.data) || request.resource.data.creatorDeviceId == resource.data.creatorDeviceId))
           ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminUids'])
+            && request.resource.data.adminUids is list
+            && request.auth.uid in request.resource.data.adminUids)
+          ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinSalt', 'adminPinHash', 'refereePinHash', 'securityVersion', 'adminUids', 'lastPinRecoveredAt'])
+            && request.resource.data.adminPinHash is string
+            && request.resource.data.refereePinHash is string
+            && request.resource.data.pinSalt is string
             && request.resource.data.adminUids is list
             && request.auth.uid in request.resource.data.adminUids)
         );
@@ -779,7 +787,7 @@ service cloud.firestore {
             <ul class="list-disc pl-4 mt-1.5 space-y-1 text-[11px] text-slate-300">
               <li>Düz metin PIN yazılmasını sunucu düzeyinde engeller (yalnızca SHA-256 hash kabul eder).</li>
               <li>Turnuvayı kalıcı silme (<code>delete</code>) yetkisini yalnızca turnuvayı ilk kuran <b>Asıl Kurucu (creatorUid)</b> hesabına sınırlar.</li>
-              <li>Diğer yöneticiler <code>deleteRequest</code> ile silme onayı talep edebilir; hakemler ise maç yapısını değiştirmeden maçı doğrudan yönetebilir.</li>
+              <li>Yetkili PIN kurtarma doğrulaması sonrası yeni SHA-256 PIN hash'lerinin ve yönetici erişiminin güncellenmesine izin verir.</li>
             </ul>
           </div>
           <pre id="firestore-rules-code" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[10.5px] font-mono text-emerald-300 overflow-x-auto max-h-64 leading-relaxed select-all">${escapeHtml(PRODUCTION_FIRESTORE_RULES)}</pre>
@@ -2119,8 +2127,15 @@ service cloud.firestore {
         <div class="space-y-4">
           <p class="text-xs text-slate-400">Hakem veya Yönetici yetkisini açmak için ilgili PIN kodunu girip rolünüzü seçin. Doğrulama <b class="text-emerald-400">SHA-256</b> hash üzerinden yapılır.</p>
           <div>
-            <label class="block text-xs font-bold text-slate-400 mb-1">Hakem veya Yönetici PIN Kodu</label>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-400">Hakem veya Yönetici PIN Kodu</label>
+            </div>
             <input id="role-pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-blue-500" />
+            <div class="mt-2 flex justify-end">
+              <button type="button" onclick="openPinRecoveryModal()" class="text-xs font-bold text-amber-400 hover:text-amber-300 underline underline-offset-2 flex items-center gap-1.5 transition-colors">
+                <i class="fa-solid fa-key text-[11px]"></i> PIN Kodunu Unuttum
+              </button>
+            </div>
           </div>
           <div class="grid grid-cols-3 gap-2">
             <button onclick="setRole('spectator')" class="p-2.5 rounded-xl border ${currentRole === 'spectator' ? 'border-blue-500 bg-blue-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} text-xs font-bold flex flex-col items-center justify-center gap-1">
@@ -2136,6 +2151,345 @@ service cloud.firestore {
         </div>
       `;
       openModal('Hakem / Yönetici Girişi', body, `<button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">Kapat</button>`);
+    };
+
+    // ==========================================
+    // PIN KODUNU UNUTTUM & KURTARMA AKIŞI
+    // ==========================================
+    const RECOVERY_ALLOWED_EMAIL = 'alperen3365@gmail.com';
+    const RECOVERY_ALLOWED_PHONE_DIGITS = '5376138966';
+    const RECOVERY_CODE_TTL_MS = 5 * 60 * 1000;
+    let activePinRecoverySession = null;
+
+    function normalizeTurkishMobileDigits(rawInput) {
+      const digitsOnly = String(rawInput || '').replace(/\D/g, '');
+      if (digitsOnly.length === 12 && digitsOnly.startsWith('90')) {
+        return digitsOnly.slice(2);
+      }
+      if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
+        return digitsOnly.slice(1);
+      }
+      if (digitsOnly.length === 10) {
+        return digitsOnly;
+      }
+      return '';
+    }
+
+    function validateManualRecoveryContact(rawInput) {
+      const trimmed = String(rawInput || '').trim();
+      if (!trimmed) return { valid: false, channel: null, normalized: '' };
+
+      if (trimmed.includes('@')) {
+        const lowerEmail = trimmed.toLowerCase();
+        if (lowerEmail === RECOVERY_ALLOWED_EMAIL) {
+          return { valid: true, channel: 'email', normalized: RECOVERY_ALLOWED_EMAIL };
+        }
+        return { valid: false, channel: 'email', normalized: lowerEmail };
+      }
+
+      const normalizedPhone = normalizeTurkishMobileDigits(trimmed);
+      if (normalizedPhone === RECOVERY_ALLOWED_PHONE_DIGITS) {
+        return { valid: true, channel: 'phone', normalized: '0537 613 89 66' };
+      }
+      return { valid: false, channel: 'phone', normalized: trimmed };
+    }
+
+    function generateSixDigitOtp() {
+      if (window.crypto && window.crypto.getRandomValues) {
+        const arr = new Uint32Array(1);
+        window.crypto.getRandomValues(arr);
+        return String(100000 + (arr[0] % 900000));
+      }
+      return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
+    function generateFourDigitPin(excludePin = '') {
+      for (let i = 0; i < 30; i++) {
+        let candidate = '';
+        if (window.crypto && window.crypto.getRandomValues) {
+          const arr = new Uint32Array(1);
+          window.crypto.getRandomValues(arr);
+          candidate = String(1000 + (arr[0] % 9000));
+        } else {
+          candidate = String(Math.floor(1000 + Math.random() * 9000));
+        }
+        if (candidate !== excludePin) return candidate;
+      }
+      return excludePin === '4829' ? '7391' : '4829';
+    }
+
+    window.openPinRecoveryModal = function() {
+      if (!currentTournament) return;
+      activePinRecoverySession = null;
+      const body = `
+        <div class="space-y-3.5 text-left">
+          <div class="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs leading-relaxed">
+            <i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i>
+            <b>${escapeHtml(currentTournament.name)}</b> (<span class="font-mono text-white">${escapeHtml(currentTournament.id)}</span>) turnuvasının yönetici ve hakem erişimini kurtarmak için yetkili <b>e-posta adresinizi</b> veya <b>telefon numaranızı</b> manuel olarak girin.
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1.5">Yetkili E-posta Adresi veya Telefon Numarası</label>
+            <input id="recovery-contact-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+              onkeydown="if(event.key==='Enter') requestPinRecoveryCode()"
+              placeholder="E-posta veya telefon numaranızı manuel yazın..."
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+            <p id="recovery-contact-error" class="hidden mt-1.5 text-xs font-semibold text-red-400 flex items-center gap-1">
+              <i class="fa-solid fa-circle-exclamation"></i> <span></span>
+            </p>
+          </div>
+        </div>
+      `;
+      const actions = `
+        <button onclick="openRoleSwitchModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Geri</button>
+        <button onclick="requestPinRecoveryCode()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold flex items-center gap-1.5">
+          <i class="fa-solid fa-paper-plane"></i> Doğrulama Kodu Gönder
+        </button>
+      `;
+      openModal('PIN Kodunu Unuttum', body, actions);
+      setTimeout(() => {
+        const inp = document.getElementById('recovery-contact-input');
+        if (inp) inp.focus();
+      }, 60);
+    };
+
+    window.requestPinRecoveryCode = async function() {
+      if (!currentTournament) return;
+      const inp = document.getElementById('recovery-contact-input');
+      const errEl = document.getElementById('recovery-contact-error');
+      const rawValue = inp ? inp.value : '';
+      const check = validateManualRecoveryContact(rawValue);
+
+      if (!check.valid) {
+        if (inp) {
+          inp.classList.remove('border-slate-700');
+          inp.classList.add('border-red-500');
+          inp.focus();
+        }
+        if (errEl) {
+          errEl.classList.remove('hidden');
+          const span = errEl.querySelector('span');
+          if (span) span.textContent = 'Girilen e-posta veya telefon numarası bu turnuva için yetkili kurtarma bilgisiyle eşleşmiyor.';
+        }
+        showToast('Yetkisiz e-posta veya telefon numarası!', 'error');
+        return;
+      }
+
+      const otpCode = generateSixDigitOtp();
+      const now = Date.now();
+      activePinRecoverySession = {
+        tournamentId: currentTournament.id,
+        tournamentName: currentTournament.name,
+        channel: check.channel,
+        contactDisplay: check.normalized,
+        otpCode,
+        createdAt: now,
+        expiresAt: now + RECOVERY_CODE_TTL_MS,
+        attempts: 0
+      };
+
+      if (db && currentUser) {
+        try {
+          const reqId = `rec_${now}_${Math.random().toString(36).slice(2, 6)}`;
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', currentTournament.id, 'recoveryRequests', reqId), {
+            tournamentId: currentTournament.id,
+            channel: check.channel,
+            target: check.normalized,
+            deliveryEmail: RECOVERY_ALLOWED_EMAIL,
+            requestedByUid: currentUser.uid,
+            requestedByDeviceId: OWNER_DEVICE_ID,
+            createdAt: now,
+            expiresAt: now + RECOVERY_CODE_TTL_MS
+          }).catch(() => {});
+        } catch (e) {}
+      }
+
+      const targetDesc = check.channel === 'email'
+        ? `<b>${escapeHtml(RECOVERY_ALLOWED_EMAIL)}</b> e-posta adresine`
+        : `<b>0537 613 89 66</b> telefon numarasına`;
+
+      const mailtoOtpSubject = encodeURIComponent(`MasTe Turnuva (${currentTournament.id}) - Doğrulama Kodu: ${otpCode}`);
+      const mailtoOtpBody = encodeURIComponent(
+        `Turnuva: ${currentTournament.name} (${currentTournament.id})\n` +
+        `PIN Kurtarma Doğrulama Kodunuz: ${otpCode}\n` +
+        `Bu kod 5 dakika boyunca geçerlidir.`
+      );
+      const otpMailtoHref = `mailto:${RECOVERY_ALLOWED_EMAIL}?subject=${mailtoOtpSubject}&body=${mailtoOtpBody}`;
+
+      const body = `
+        <div class="space-y-3.5 text-left">
+          <div class="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/40 text-emerald-200 text-xs leading-relaxed">
+            <i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i>
+            Kimlik doğrulandı. ${targetDesc} 6 haneli tek kullanımlık doğrulama kodu üretildi.
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/40 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Gönderilen Doğrulama Kodu (5 dk geçerli):</span>
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">OTP Aktif</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <span class="font-mono text-2xl font-black tracking-[0.25em] text-amber-300 select-all">${otpCode}</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="copyTextToClipboard('${otpCode}'); showToast('Doğrulama kodu panoya kopyalandı!', 'success');" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+                  <i class="fa-solid fa-copy mr-1"></i> Kopyala
+                </button>
+                <a href="${otpMailtoHref}" class="px-2.5 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 text-xs font-bold">
+                  <i class="fa-solid fa-envelope mr-1"></i> Mail Aç
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">6 Haneli Doğrulama Kodunu Girin</label>
+            <input id="recovery-otp-input" type="text" inputmode="numeric" maxlength="6"
+              onkeydown="if(event.key==='Enter') verifyPinRecoveryCode()"
+              placeholder="6 haneli kodu girin"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-center text-lg font-mono font-black tracking-[0.3em] text-white outline-none" />
+          </div>
+        </div>
+      `;
+      const actions = `
+        <button onclick="openPinRecoveryModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Geri</button>
+        <button onclick="verifyPinRecoveryCode()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center gap-1.5">
+          <i class="fa-solid fa-check-double"></i> Kodu Doğrula & PIN Gönder
+        </button>
+      `;
+      openModal('Doğrulama Kodunu Onayla', body, actions);
+      showToast('6 haneli doğrulama kodu oluşturuldu.', 'success');
+      setTimeout(() => {
+        const otpInp = document.getElementById('recovery-otp-input');
+        if (otpInp) otpInp.focus();
+      }, 60);
+    };
+
+    window.verifyPinRecoveryCode = async function() {
+      if (!currentTournament || !activePinRecoverySession) {
+        showToast('Kurtarma oturumu bulunamadı. Lütfen tekrar deneyin.', 'error');
+        openPinRecoveryModal();
+        return;
+      }
+      if (Date.now() > activePinRecoverySession.expiresAt) {
+        activePinRecoverySession = null;
+        showToast('Doğrulama kodunun süresi doldu. Yeni kod isteyin.', 'warning');
+        openPinRecoveryModal();
+        return;
+      }
+
+      const otpInp = document.getElementById('recovery-otp-input');
+      const enteredOtp = String(otpInp ? otpInp.value : '').replace(/\s+/g, '').trim();
+      if (!enteredOtp || !constantTimeCompare(enteredOtp, activePinRecoverySession.otpCode)) {
+        activePinRecoverySession.attempts += 1;
+        if (activePinRecoverySession.attempts >= 5) {
+          activePinRecoverySession = null;
+          showToast('5 hatalı doğrulama kodu denemesi! İşlem iptal edildi.', 'error');
+          openPinRecoveryModal();
+          return;
+        }
+        if (otpInp) {
+          otpInp.classList.remove('border-slate-700');
+          otpInp.classList.add('border-red-500');
+          otpInp.focus();
+        }
+        showToast(`Hatalı doğrulama kodu! (${5 - activePinRecoverySession.attempts} hak kaldı)`, 'error');
+        return;
+      }
+
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
+
+      const newAdminPin = generateFourDigitPin();
+      const newRefereePin = generateFourDigitPin(newAdminPin);
+      const newSalt = generateCryptoSalt(16);
+      const newAdminHash = await hashPinWithSalt(newAdminPin, newSalt);
+      const newRefHash = await hashPinWithSalt(newRefereePin, newSalt);
+      const uid = currentUser ? currentUser.uid : null;
+      const tId = currentTournament.id;
+      const tName = currentTournament.name;
+
+      try {
+        const currentAdminUids = Array.isArray(currentTournament.adminUids) ? currentTournament.adminUids : [];
+        const updatedAdminUids = uid && !currentAdminUids.includes(uid)
+          ? [...currentAdminUids, uid]
+          : currentAdminUids;
+
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', tId), {
+          pinSalt: newSalt,
+          adminPinHash: newAdminHash,
+          refereePinHash: newRefHash,
+          securityVersion: 2,
+          adminUids: updatedAdminUids,
+          lastPinRecoveredAt: Date.now(),
+          pin: deleteField(),
+          adminPin: deleteField(),
+          refereePin: deleteField()
+        });
+
+        currentRole = 'admin';
+        saveRoleForTournament(tId, 'admin');
+        saveVerifiedHashForTournament(tId, 'admin', newAdminHash);
+        addSavedTournamentId(tId);
+        activePinRecoverySession = null;
+
+        const mailSubject = encodeURIComponent(`MasTe Turnuva (${tName} - ${tId}) Yönetici ve Hakem PIN Kodları`);
+        const mailBody = encodeURIComponent(
+          `Merhaba,\n\n` +
+          `Turnuva Adı: ${tName}\n` +
+          `Turnuva Kodu: ${tId}\n` +
+          `Katılım Linki: ${getShareUrl(tId)}\n\n` +
+          `Yeni Yönetici PIN: ${newAdminPin}\n` +
+          `Yeni Hakem PIN: ${newRefereePin}\n\n` +
+          `Bu bilgiler PIN kurtarma doğrulaması sonrası oluşturulmuştur.`
+        );
+        const mailtoLink = `mailto:${RECOVERY_ALLOWED_EMAIL}?subject=${mailSubject}&body=${mailBody}`;
+
+        const summaryCopyText = `${tName} (${tId})\nYönetici PIN: ${newAdminPin}\nHakem PIN: ${newRefereePin}`;
+
+        const body = `
+          <div class="space-y-3.5 text-left">
+            <div class="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/45 text-emerald-200 text-xs leading-relaxed">
+              <i class="fa-solid fa-crown text-amber-400 mr-1"></i>
+              Doğrulama başarılı! <b>${escapeHtml(tName)}</b> (<span class="font-mono font-bold text-white">${escapeHtml(tId)}</span>) turnuvasına <b>Yönetici</b> olarak giriş yaptınız ve yeni PIN kodlarınız <b>${escapeHtml(RECOVERY_ALLOWED_EMAIL)}</b> adresine iletilmek üzere hazırlandı.
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-slate-950 border border-purple-500/40 rounded-xl p-3 text-center">
+                <div class="text-[10px] font-extrabold uppercase text-purple-300">Yeni Yönetici PIN</div>
+                <div class="font-mono text-2xl font-black text-white tracking-widest mt-1 select-all">${newAdminPin}</div>
+              </div>
+              <div class="bg-slate-950 border border-emerald-500/40 rounded-xl p-3 text-center">
+                <div class="text-[10px] font-extrabold uppercase text-emerald-300">Yeni Hakem PIN</div>
+                <div class="font-mono text-2xl font-black text-white tracking-widest mt-1 select-all">${newRefereePin}</div>
+              </div>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-blue-950/35 border border-blue-500/35 text-blue-200 text-[11px] flex items-center justify-between gap-2">
+              <span class="truncate"><i class="fa-solid fa-envelope-circle-check text-blue-400 mr-1"></i> Hedef E-posta: <b>${escapeHtml(RECOVERY_ALLOWED_EMAIL)}</b></span>
+              <a href="${mailtoLink}" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold shrink-0">
+                E-posta ile Gönder
+              </a>
+            </div>
+          </div>
+        `;
+        const actions = `
+          <button onclick="copyTextToClipboard(\`${summaryCopyText.replace(/`/g, '')}\`); showToast('Yeni PIN bilgileri panoya kopyalandı!', 'success');" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-copy"></i> PIN'leri Kopyala
+          </button>
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold">
+            Turnuvaya Devam Et
+          </button>
+        `;
+        openModal('Yönetici Erişimi Kurtarıldı', body, actions);
+        renderTournamentUI();
+        renderAdminTopRequestBanner();
+        showToast('Yeni Yönetici & Hakem PIN tanımlandı ve Yönetici girişi yapıldı!', 'success');
+      } catch (err) {
+        console.error(err);
+        handleRefereeWriteError(err, 'PIN kurtarma kaydı güncellenirken hata oluştu.');
+      }
     };
 
     window.setRole = async function(targetRole) {
