@@ -704,7 +704,7 @@
         <div class="space-y-3 text-left">
           <div class="p-3 rounded-xl bg-purple-950/40 border border-purple-500/40 text-purple-200 text-xs leading-relaxed">
             <i class="fa-solid fa-shield-halved text-purple-400 mr-1"></i>
-            <b>${escapeHtml(actionLabel)}</b> için henüz bir <b>Oyuncular &amp; Kura PIN</b> kodu belirlenmemiş. Yönetici yetkisindekilerin bu alana erişebilmesi ve grup/eleme geçişi yapabilmesi için 4-8 haneli özel bir PIN oluşturun.
+            <b>${escapeHtml(actionLabel)}</b> için henüz bir <b>Oyuncular &amp; Kura PIN</b> kodu belirlenmemiş. Yönetici yetkisindekilerin bu alana erişebilmesi, grup/eleme geçişi yapabilmesi ve kalıcı maç silebilmesi için 4-8 haneli özel bir PIN oluşturun.
           </div>
           <div>
             <label class="block text-xs font-bold text-purple-300 mb-1">Yeni Oyuncular &amp; Kura PIN (4-8 Hane)</label>
@@ -1984,8 +1984,8 @@ service cloud.firestore {
             </div>
           </div>
           <div>
-            <label class="block text-xs font-bold text-amber-300 mb-1">Oyuncular &amp; Kura PIN (4-8 Hane — Kura &amp; Tur Geçiş Kilidi)</label>
-            <input id="ct-draw-pin" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Örn: 9514 (Yöneticilerin kura/tur işlemleri için)" maxlength="8" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
+            <label class="block text-xs font-bold text-amber-300 mb-1">Oyuncular &amp; Kura PIN (4-8 Hane — Kura, Tur &amp; Maç Silme Kilidi)</label>
+            <input id="ct-draw-pin" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Örn: 9514 (Yöneticilerin kura/tur/maç silme işlemleri için)" maxlength="8" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
           </div>
           <div class="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
             <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
@@ -3090,6 +3090,102 @@ service cloud.firestore {
       };
     }
 
+    // ==========================================
+    // CANLI & MAÇLAR SAYFASINDAN KALICI MAÇ SİLME (KURA PIN DOĞRULAMALI)
+    // ==========================================
+    window.requestPermanentDeleteMatch = function(matchId) {
+      if (!assertAdminSession()) return;
+      const m = tournamentMatches[matchId];
+      if (!m || !currentTournament) return;
+
+      const p1Label = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : 'Bekleniyor...';
+      const p2Label = m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : 'Bekleniyor...';
+
+      requireDrawPinVerification(`"${p1Label} vs ${p2Label}" maçını kalıcı olarak kaldırmak`, () => {
+        if (!assertAdminAndDrawPinSession()) return;
+        const latestM = tournamentMatches[matchId];
+        if (!latestM) {
+          showToast('Maç zaten kaldırılmış.', 'info');
+          return;
+        }
+        const statusNote = latestM.status === 'completed'
+          ? '<div class="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-[11px]"><i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i> Bu maç tamamlanmış bir maçtır. Kalıcı olarak kaldırıldığında bu maçtan kazanılan puan ve set istatistikleri puan durumundan otomatik olarak düşer.</div>'
+          : latestM.status === 'live'
+          ? '<div class="p-2.5 rounded-xl bg-red-950/45 border border-red-500/45 text-red-200 text-[11px]"><i class="fa-solid fa-tower-broadcast text-red-400 mr-1"></i> Bu maç şu anda <b>CANLI</b> oynanıyor. Kaldırıldığında hakem ekranı kapatılır ve maç kalıcı olarak silinir.</div>'
+          : '';
+
+        openModal(
+          'Maçı Kalıcı Olarak Kaldır',
+          `
+            <div class="space-y-3 text-left">
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                <div class="text-sm font-extrabold text-white">${escapeHtml(p1Label)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(p2Label)}</div>
+                <div class="text-[11px] text-slate-400 mt-1">Skor: <b class="text-white">${latestM.p1Sets || 0} - ${latestM.p2Sets || 0}</b></div>
+              </div>
+              ${statusNote}
+              <p class="text-xs text-slate-300">
+                Bu maç <b>Canlı &amp; Maçlar</b> listesinden ve turnuva veritabanından <b>kalıcı olarak</b> silinecektir (geri alınamaz). Devam etmek istiyor musunuz?
+              </p>
+            </div>
+          `,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Vazgeç</button>
+            <button onclick="executePermanentDeleteMatch('${matchId}')" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-extrabold flex items-center gap-1.5">
+              <i class="fa-solid fa-trash-can"></i> Evet, Kalıcı Kaldır
+            </button>
+          `
+        );
+      });
+    };
+
+    window.executePermanentDeleteMatch = async function(matchId) {
+      if (!assertAdminAndDrawPinSession()) return;
+      const m = tournamentMatches[matchId];
+      if (!m || !currentTournament) {
+        closeModal();
+        return;
+      }
+      closeModal();
+
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
+
+      const prevWinnerId = m.winnerId;
+      const prevLoserId = prevWinnerId ? (prevWinnerId === m.p1Id ? m.p2Id : m.p1Id) : null;
+
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`));
+
+        // Eğer eleme maçıysa ve kazanan/kaybeden bir sonraki tura yazıldıysa, sonraki maçtaki bekleyen slotu temizle
+        if (m.stage === 'knockout' && m.nextMatchId && prevWinnerId) {
+          const nextMatch = tournamentMatches[m.nextMatchId];
+          if (nextMatch && nextMatch.status === 'pending') {
+            const updatedNext = { ...nextMatch };
+            if (m.nextMatchSlot === 'p1' && updatedNext.p1Id === prevWinnerId) { updatedNext.p1Id = null; updatedNext.p1Name = ''; }
+            if (m.nextMatchSlot === 'p2' && updatedNext.p2Id === prevWinnerId) { updatedNext.p2Id = null; updatedNext.p2Name = ''; }
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${m.nextMatchId}`), updatedNext);
+          }
+        }
+
+        if (m.stage === 'knockout' && m.loserNextMatchId && prevLoserId) {
+          const thirdMatch = tournamentMatches[m.loserNextMatchId];
+          if (thirdMatch && thirdMatch.status === 'pending') {
+            const updatedThird = { ...thirdMatch };
+            if (m.loserNextMatchSlot === 'p1' && updatedThird.p1Id === prevLoserId) { updatedThird.p1Id = null; updatedThird.p1Name = ''; }
+            if (m.loserNextMatchSlot === 'p2' && updatedThird.p2Id === prevLoserId) { updatedThird.p2Id = null; updatedThird.p2Name = ''; }
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${m.loserNextMatchId}`), updatedThird);
+          }
+        }
+
+        showToast('Maç kalıcı olarak kaldırıldı.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Maç kaldırılırken hata oluştu.', 'error');
+      }
+    };
+
     function renderMatchCard(m) {
       const isSuperseded = isMatchFromSupersededRound(m);
       const isReady = m.p1Id && m.p2Id && !isSuperseded;
@@ -3144,6 +3240,12 @@ service cloud.firestore {
 
       const setHistoryText = (m.setHistory || []).map(s => `${s.p1}-${s.p2}`).join(' • ');
       const hasActiveRef = m.status === 'live' && Boolean(m.activeRefSessionId) && ((Date.now() - (m.refHeartbeatAt || m.updatedAt || 0)) < LOCK_TIMEOUT_MS);
+      const isDrawUnlocked = currentRole === 'admin' && isDrawPinUnlocked(currentTournament);
+      const adminPermanentDeleteBtnHtml = currentRole === 'admin'
+        ? `<button onclick="requestPermanentDeleteMatch('${m.id}')" class="py-1 px-2 rounded-lg bg-red-950/60 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/40 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors shrink-0" title="Kura PIN ile maçı kalıcı olarak kaldır">
+            <i class="fa-solid fa-trash-can text-[10px]"></i>${!isDrawUnlocked ? '<i class="fa-solid fa-lock text-[8px] text-amber-300"></i>' : ''}
+          </button>`
+        : '';
 
       let actionHtml = '';
       if (canRef && m.status !== 'cancelled') {
@@ -3154,6 +3256,7 @@ service cloud.firestore {
                 <button onclick="openPreMatchSettings('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
                   <i class="fa-solid fa-play text-[10px]"></i> Maçı Yönet
                 </button>
+                ${adminPermanentDeleteBtnHtml}
               </div>
             `;
           } else if (m.status === 'live') {
@@ -3168,6 +3271,7 @@ service cloud.firestore {
                   <button onclick="pullRefereeFromMatch('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors" title="Hakemi maçtan çek">
                     <i class="fa-solid fa-user-minus text-[10px]"></i> Hakemi Çek
                   </button>
+                  ${adminPermanentDeleteBtnHtml}
                 </div>
               `;
             } else {
@@ -3176,6 +3280,7 @@ service cloud.firestore {
                   <button onclick="openTakeoverRefereeModal('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors text-center leading-tight">
                     <i class="fa-solid fa-tablet-screen-button text-[10px] shrink-0"></i> <span>Hakem çıktı. Maçı devral</span>
                   </button>
+                  ${adminPermanentDeleteBtnHtml}
                 </div>
               `;
             }
@@ -3185,6 +3290,7 @@ service cloud.firestore {
                 <button onclick="confirmResetMatch('${m.id}')" class="flex-1 py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
                   <i class="fa-solid fa-rotate-left text-[10px]"></i> Maçı Sıfırla
                 </button>
+                ${adminPermanentDeleteBtnHtml}
               </div>
             `;
           }
@@ -3217,6 +3323,14 @@ service cloud.firestore {
             }
           }
         }
+      } else if (currentRole === 'admin') {
+        actionHtml = `
+          <div class="flex items-center justify-end gap-1.5">
+            <button onclick="requestPermanentDeleteMatch('${m.id}')" class="w-full py-1 px-2 rounded-lg bg-red-950/60 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/40 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors" title="Kura PIN ile maçı kalıcı olarak kaldır">
+              <i class="fa-solid fa-trash-can text-[10px]"></i> <span>Maçı Kalıcı Kaldır</span>${!isDrawUnlocked ? ' <i class="fa-solid fa-lock text-[9px] text-amber-300"></i>' : ''}
+            </button>
+          </div>
+        `;
       }
 
       return `
@@ -6775,6 +6889,7 @@ service cloud.firestore {
       closeModal();
 
       const now = Date.now();
+      const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
       const replacementPayloads = pairs.map(([a, b], idx) => {
         const mid = `m_${groupId}_rep_${now}_${idx}`;
         const sourceAbsentIds = Array.from(new Set(
