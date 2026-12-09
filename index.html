@@ -50,6 +50,12 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    /* Google Şifre Yöneticisi veri ihlali uyarısını tetiklemeden PIN karakterlerini nokta olarak gizler */
+    .pin-masked-input {
+      -webkit-text-security: disc;
+      text-security: disc;
+    }
+
     .score-panel {
       transition: transform 0.08s ease, filter 0.15s ease;
       user-select: none;
@@ -702,11 +708,11 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-purple-300 mb-1">Yeni Oyuncular &amp; Kura PIN (4-8 Hane)</label>
-            <input id="setup-draw-pin-1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Örn: 6194" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+            <input id="setup-draw-pin-1" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Örn: 6194" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-300 mb-1">PIN Kodunu Tekrar Girin</label>
-            <input id="setup-draw-pin-2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" onkeydown="if(event.key==='Enter') submitSetupDrawPin()" placeholder="Aynı PIN kodunu tekrar yazın" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+            <input id="setup-draw-pin-2" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" onkeydown="if(event.key==='Enter') submitSetupDrawPin()" placeholder="Aynı PIN kodunu tekrar yazın" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
           </div>
           <div class="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
             <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
@@ -775,7 +781,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-purple-300 mb-1">Aktif Oyuncular &amp; Kura PIN</label>
-            <input id="unlock-draw-pin-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" onkeydown="if(event.key==='Enter') submitUnlockDrawPin()" placeholder="Aktif PIN kodunu girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-purple-500" />
+            <input id="unlock-draw-pin-input" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" onkeydown="if(event.key==='Enter') submitUnlockDrawPin()" placeholder="Aktif PIN kodunu girin" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-purple-500" />
           </div>
         </div>
       `;
@@ -856,15 +862,15 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-amber-300 mb-1">Mevcut Aktif PIN Kodu <span class="text-red-400">*</span></label>
-            <input id="chg-draw-pin-current" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Mevcut aktif PIN" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
+            <input id="chg-draw-pin-current" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Mevcut aktif PIN" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-purple-300 mb-1">Yeni Oyuncular &amp; Kura PIN (4-8 Hane)</label>
-            <input id="chg-draw-pin-new1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Yeni PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+            <input id="chg-draw-pin-new1" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Yeni PIN girin" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-300 mb-1">Yeni PIN Tekrar</label>
-            <input id="chg-draw-pin-new2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" onkeydown="if(event.key==='Enter') submitChangeDrawPin()" placeholder="Yeni PIN tekrar" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+            <input id="chg-draw-pin-new2" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" onkeydown="if(event.key==='Enter') submitChangeDrawPin()" placeholder="Yeni PIN tekrar" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
           </div>
         </div>
       `;
@@ -1970,16 +1976,16 @@ service cloud.firestore {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-purple-400 mb-1">Yönetici PIN (4-8 Hane)</label>
-              <input id="ct-admin-pin" type="password" inputmode="numeric" placeholder="Örn: 4829" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+              <input id="ct-admin-pin" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Örn: 4829" maxlength="8" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
             </div>
             <div>
               <label class="block text-xs font-bold text-emerald-400 mb-1">Hakem PIN (4-8 Hane)</label>
-              <input id="ct-ref-pin" type="password" inputmode="numeric" placeholder="Örn: 7391" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
+              <input id="ct-ref-pin" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Örn: 7391" maxlength="8" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
             </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-amber-300 mb-1">Oyuncular &amp; Kura PIN (4-8 Hane — Kura &amp; Tur Geçiş Kilidi)</label>
-            <input id="ct-draw-pin" type="password" inputmode="numeric" placeholder="Örn: 9514 (Yöneticilerin kura/tur işlemleri için)" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
+            <input id="ct-draw-pin" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Örn: 9514 (Yöneticilerin kura/tur işlemleri için)" maxlength="8" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-amber-500" />
           </div>
           <div class="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
             <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
@@ -2297,11 +2303,11 @@ service cloud.firestore {
           </div>
           <div>
             <label class="block text-xs font-bold text-purple-400 mb-1">Yeni Yönetici PIN (En az 4 hane)</label>
-            <input id="upd-admin-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Yeni Yönetici PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
+            <input id="upd-admin-pin" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Yeni Yönetici PIN girin" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-purple-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-emerald-400 mb-1">Yeni Hakem PIN (En az 4 hane)</label>
-            <input id="upd-ref-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Yeni Hakem PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
+            <input id="upd-ref-pin" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Yeni Hakem PIN girin" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono outline-none focus:border-emerald-500" />
           </div>
         </div>
       `;
@@ -2465,7 +2471,7 @@ service cloud.firestore {
           <p class="text-xs text-slate-400">Hakem veya Yönetici yetkisini açmak için ilgili PIN kodunu girip rolünüzü seçin. Doğrulama <b class="text-emerald-400">SHA-256</b> hash üzerinden yapılır.</p>
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1">Hakem veya Yönetici PIN Kodu</label>
-            <input id="role-pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="PIN girin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-blue-500" />
+            <input id="role-pin-input" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="PIN girin" class="pin-masked-input w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono outline-none focus:border-blue-500" />
           </div>
           <div class="grid grid-cols-3 gap-2">
             <button onclick="setRole('spectator')" class="p-2.5 rounded-xl border ${currentRole === 'spectator' ? 'border-blue-500 bg-blue-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} text-xs font-bold flex flex-col items-center justify-center gap-1">
@@ -6771,6 +6777,13 @@ service cloud.firestore {
       const now = Date.now();
       const replacementPayloads = pairs.map(([a, b], idx) => {
         const mid = `m_${groupId}_rep_${now}_${idx}`;
+        const sourceAbsentIds = Array.from(new Set(
+          groupMatches
+            .filter(m => m.status === 'cancelled' && (m.p1Id === a || m.p2Id === a || m.p1Id === b || m.p2Id === b))
+            .map(m => m.cancelledByNoShowPlayerId || (m.p1Id === a || m.p1Id === b ? m.p2Id : m.p1Id))
+            .filter(Boolean)
+            .concat([absentPlayerId])
+        ));
         return {
           id: mid,
           tournamentId: t.id,
@@ -6791,6 +6804,7 @@ service cloud.firestore {
           isBye: false,
           isReplacement: true,
           replacementForPlayerId: absentPlayerId,
+          replacementSourcePlayerIds: sourceAbsentIds,
           replacementNote: `${absentPlayerName} gelmediği için telafi maçı`,
           updatedAt: now
         };
@@ -6843,6 +6857,92 @@ service cloud.firestore {
     // ==========================================
     // GELMEDİ İŞLEMİNİ GERİ ALMA & MAÇLARI DEVAM ETTİRME
     // ==========================================
+    function analyzeUndoNoShowPlan(group, player) {
+      const playerId = player.id;
+      const updatedNoShowIds = (group.noShowPlayerIds || []).filter(id => id !== playerId);
+      const remainingNoShowSet = new Set(updatedNoShowIds);
+      const log = (group.noShowLogs && group.noShowLogs[playerId]) || null;
+
+      const groupMatches = Object.values(tournamentMatches).filter(
+        m => m.stage === 'group' && m.groupId === group.id && !m.isBye
+      );
+      const cancelledByLogIds = new Set(log ? (log.cancelledMatchIds || []) : []);
+      const repByLogIds = new Set(log ? (log.replacementMatchIds || []) : []);
+
+      // 1) Gelmedi nedeniyle iptal edilmiş orijinal maçları bul (rakibi hala gelmedi değilse geri açılır)
+      const restorableMatches = groupMatches.filter(m => {
+        if (m.status !== 'cancelled') return false;
+        const isPlayersMatch =
+          (m.p1Id === playerId || m.p2Id === playerId) &&
+          (m.cancelReason === 'no_show' || m.cancelledByNoShowPlayerId === playerId || cancelledByLogIds.has(m.id));
+        if (!isPlayersMatch) return false;
+        const oppId = m.p1Id === playerId ? m.p2Id : m.p1Id;
+        if (oppId && remainingNoShowSet.has(oppId)) return false;
+        return true;
+      });
+
+      // Orijinal maçı geri yüklenecek rakiplerin ID'leri
+      const restoredOpponentIds = new Set();
+      restorableMatches.forEach(m => {
+        if (m.p1Id && m.p1Id !== playerId) restoredOpponentIds.add(m.p1Id);
+        if (m.p2Id && m.p2Id !== playerId) restoredOpponentIds.add(m.p2Id);
+      });
+
+      const isReplacementMatch = (m) =>
+        Boolean(m.isReplacement || (typeof m.id === 'string' && m.id.includes('_rep_')));
+
+      const matchesThisAbsentEvent = (m) => {
+        if (!isReplacementMatch(m)) return false;
+        if (repByLogIds.has(m.id)) return true;
+        if (m.replacementForPlayerId === playerId) return true;
+        if (Array.isArray(m.replacementSourcePlayerIds) && m.replacementSourcePlayerIds.includes(playerId)) return true;
+        if (m.replacementNote && player.name && m.replacementNote.includes(player.name)) return true;
+        if (m.p1Id && m.p2Id && (restoredOpponentIds.has(m.p1Id) || restoredOpponentIds.has(m.p2Id))) return true;
+        return false;
+      };
+
+      const removableReplacements = groupMatches.filter(
+        m => m.status === 'pending' && matchesThisAbsentEvent(m)
+      );
+
+      const playedReplacements = groupMatches.filter(
+        m => (m.status === 'live' || m.status === 'completed') && matchesThisAbsentEvent(m)
+      );
+
+      // Silinen telafi maçındaki diğer oyuncu, başka bir "gelmedi" oyuncunun rakibiyse tekrar beklemeye alınır
+      const reWaitingIds = new Set();
+      removableReplacements.forEach(m => {
+        [m.p1Id, m.p2Id].forEach(pid => {
+          if (!pid || pid === playerId || restoredOpponentIds.has(pid) || remainingNoShowSet.has(pid)) return;
+          const stillHasCancelledNoShow = groupMatches.some(cm =>
+            cm.status === 'cancelled' &&
+            (cm.p1Id === pid || cm.p2Id === pid) &&
+            remainingNoShowSet.has(cm.p1Id === pid ? cm.p2Id : cm.p1Id)
+          );
+          if (stillHasCancelledNoShow) reWaitingIds.add(pid);
+        });
+      });
+
+      const affectedOpponentIds = new Set(restoredOpponentIds);
+      if (log && Array.isArray(log.addedWaitingPlayerIds)) {
+        log.addedWaitingPlayerIds.forEach(id => affectedOpponentIds.add(id));
+      }
+
+      const nextWaitingIds = Array.from(new Set(
+        (group.waitingPlayerIds || [])
+          .filter(id => id !== playerId && !affectedOpponentIds.has(id) && !remainingNoShowSet.has(id))
+          .concat(Array.from(reWaitingIds))
+      ));
+
+      return {
+        updatedNoShowIds,
+        restorableMatches,
+        removableReplacements,
+        playedReplacements,
+        nextWaitingIds
+      };
+    }
+
     window.openUndoNoShowModal = function(groupId, playerId) {
       if (!assertRefereeOrAdminSession()) return;
       const found = findGroupWithRound(currentTournament, groupId);
@@ -6850,37 +6950,11 @@ service cloud.firestore {
       if (!found || !player) return;
       const { group } = found;
 
-      const noShowSet = new Set(group.noShowPlayerIds || []);
-      const log = (group.noShowLogs && group.noShowLogs[playerId]) || null;
-
-      const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
-      const cancelledByLogIds = new Set(log ? (log.cancelledMatchIds || []) : []);
-
-      // Bu oyuncunun gelmedi nedeniyle iptal edilen maçlarını bul
-      const restorableMatches = groupMatches.filter(m => {
-        if (m.status !== 'cancelled') return false;
-        const isPlayersMatch = (m.p1Id === playerId || m.p2Id === playerId) && (m.cancelReason === 'no_show' || cancelledByLogIds.has(m.id));
-        if (!isPlayersMatch) return false;
-        const oppId = m.p1Id === playerId ? m.p2Id : m.p1Id;
-        // Rakip de hala "gelmedi" durumundaysa o maç şimdilik iptal kalır
-        if (oppId && noShowSet.has(oppId)) return false;
-        return true;
-      });
-
-      const repByLogIds = new Set(log ? (log.replacementMatchIds || []) : []);
-      const removableReplacements = groupMatches.filter(m => {
-        if (!m.isReplacement) return false;
-        const belongsToThisEvent = repByLogIds.has(m.id) || m.replacementForPlayerId === playerId;
-        if (!belongsToThisEvent) return false;
-        // Henüz oynanmamış (pending) telafi maçları kaldırılır; oynanmış/canlı olanlar korunur
-        return m.status === 'pending';
-      });
-
-      const playedReplacements = groupMatches.filter(m => {
-        if (!m.isReplacement) return false;
-        const belongsToThisEvent = repByLogIds.has(m.id) || m.replacementForPlayerId === playerId;
-        return belongsToThisEvent && (m.status === 'live' || m.status === 'completed');
-      });
+      const {
+        restorableMatches,
+        removableReplacements,
+        playedReplacements
+      } = analyzeUndoNoShowPlan(group, player);
 
       const body = `
         <div class="space-y-3 text-left max-h-[65vh] overflow-y-auto pr-1">
@@ -6900,11 +6974,11 @@ service cloud.firestore {
 
           ${removableReplacements.length > 0 ? `
             <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
-              <div class="text-[11px] font-bold uppercase text-amber-400">Kaldırılacak Oynanmamış Telafi Maçları (${removableReplacements.length})</div>
+              <div class="text-[11px] font-bold uppercase text-amber-400">Silinecek Telafi Maçları (${removableReplacements.length})</div>
               ${removableReplacements.map(m => `
                 <div class="text-xs text-slate-300 flex items-center justify-between">
                   <span>${escapeHtml(resolvePlayerName(currentTournament, m.p1Id, m.p1Name))} vs ${escapeHtml(resolvePlayerName(currentTournament, m.p2Id, m.p2Name))}</span>
-                  <span class="text-[10px] text-amber-400 font-bold">Kaldırılacak</span>
+                  <span class="text-[10px] text-red-400 font-bold">Silinecek</span>
                 </div>
               `).join('')}
             </div>
@@ -6935,43 +7009,12 @@ service cloud.firestore {
       const t = currentTournament;
       closeModal();
 
-      const updatedNoShowIds = (group.noShowPlayerIds || []).filter(id => id !== playerId);
-      const remainingNoShowSet = new Set(updatedNoShowIds);
-      const log = (group.noShowLogs && group.noShowLogs[playerId]) || null;
-
-      const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
-      const cancelledByLogIds = new Set(log ? (log.cancelledMatchIds || []) : []);
-      const repByLogIds = new Set(log ? (log.replacementMatchIds || []) : []);
-
-      // 1) İptal edilmiş maçları geri aç (eğer rakibi de artık "gelmedi" değilse)
-      const matchesToRestore = groupMatches.filter(m => {
-        if (m.status !== 'cancelled') return false;
-        const isPlayersMatch = (m.p1Id === playerId || m.p2Id === playerId) && (m.cancelReason === 'no_show' || cancelledByLogIds.has(m.id));
-        if (!isPlayersMatch) return false;
-        const oppId = m.p1Id === playerId ? m.p2Id : m.p1Id;
-        if (oppId && remainingNoShowSet.has(oppId)) return false;
-        return true;
-      });
-
-      // 2) Sadece bu gelmedi olayı için açılmış ve henüz oynanmamış (pending) telafi maçlarını sil
-      const replacementsToDelete = groupMatches.filter(m => {
-        if (!m.isReplacement || m.status !== 'pending') return false;
-        return repByLogIds.has(m.id) || m.replacementForPlayerId === playerId;
-      });
-
-      // 3) Etkilenen oyuncuları waitingPlayerIds listesinden temizle (çünkü orijinal maçları geri döndü)
-      const affectedOpponentIds = new Set();
-      matchesToRestore.forEach(m => {
-        if (m.p1Id && m.p1Id !== playerId) affectedOpponentIds.add(m.p1Id);
-        if (m.p2Id && m.p2Id !== playerId) affectedOpponentIds.add(m.p2Id);
-      });
-      if (log && Array.isArray(log.addedWaitingPlayerIds)) {
-        log.addedWaitingPlayerIds.forEach(id => affectedOpponentIds.add(id));
-      }
-
-      const nextWaitingIds = (group.waitingPlayerIds || []).filter(
-        id => id !== playerId && !affectedOpponentIds.has(id)
-      );
+      const {
+        updatedNoShowIds,
+        restorableMatches: matchesToRestore,
+        removableReplacements: replacementsToDelete,
+        nextWaitingIds
+      } = analyzeUndoNoShowPlan(group, player);
 
       const nextLogs = { ...(group.noShowLogs || {}) };
       delete nextLogs[playerId];
@@ -6998,7 +7041,12 @@ service cloud.firestore {
           deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`))
         ));
 
-        showToast(`${player.name} için Gelmedi işlemi geri alındı; maçları kaldığı yerden devam ediyor!`, 'success');
+        showToast(
+          replacementsToDelete.length > 0
+            ? `${player.name} için Gelmedi geri alındı ve ${replacementsToDelete.length} telafi maçı silindi!`
+            : `${player.name} için Gelmedi işlemi geri alındı; maçları kaldığı yerden devam ediyor!`,
+          'success'
+        );
       } catch (err) {
         console.error(err);
         showToast('Gelmedi işlemi geri alınırken hata oluştu.', 'error');
