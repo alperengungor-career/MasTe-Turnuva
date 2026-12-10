@@ -4001,10 +4001,11 @@ service cloud.firestore {
         ptsDiff: r.ptsWon - r.ptsLost
       }));
 
-      // Eşit puan ve galibiyete sahip grupları analiz et:
-      // İkili averaj (veya kendi aralarındaki mini-lig puanı) yalnızca eşit puandaki tüm oyuncular
-      // birbirleriyle en az 1 maç yapmışsa (tam bağlıysa) geçerlidir.
-      // 3+ oyuncu aynı puanda olup birbirleriyle maç yapmamışlarsa doğrudan Set Averajı > Sayı Averajı uygulanır.
+      // Eşit puan ve galibiyete sahip oyuncuları grupla:
+      // İkili averaj YALNIZCA aynı puan ve galibiyete sahip tam olarak 2 oyuncu varsa
+      // ve bu 2 oyuncu kendi aralarında maç yapmışsa uygulanır.
+      // Aynı puan ve galibiyete sahip 3 veya daha fazla oyuncu varsa ikili averaja bakılmaz;
+      // doğrudan Puan > Galibiyet > Set Averajı > Sayı Averajı > Alınan Set > Alınan Sayı uygulanır.
       const tieGroupKey = (r) => `${r.noShow ? 1 : 0}_${r.points}_${r.won}`;
       const tieBuckets = new Map();
       rows.forEach(r => {
@@ -4015,32 +4016,14 @@ service cloud.firestore {
 
       const h2hPointsByPlayer = {};
       tieBuckets.forEach((bucket) => {
-        if (bucket.length < 2) return;
-        let allPlayedEachOther = true;
-        for (let i = 0; i < bucket.length; i++) {
-          for (let j = i + 1; j < bucket.length; j++) {
-            const aId = bucket[i].id;
-            const bId = bucket[j].id;
-            const ab = (h2hWins[aId] && h2hWins[aId][bId]) || 0;
-            const ba = (h2hWins[bId] && h2hWins[bId][aId]) || 0;
-            if (ab + ba === 0) {
-              allPlayedEachOther = false;
-              break;
-            }
-          }
-          if (!allPlayedEachOther) break;
-        }
-
-        if (allPlayedEachOther) {
-          bucket.forEach(p => {
-            let miniWins = 0;
-            bucket.forEach(opp => {
-              if (opp.id !== p.id) {
-                miniWins += (h2hWins[p.id] && h2hWins[p.id][opp.id]) || 0;
-              }
-            });
-            h2hPointsByPlayer[p.id] = miniWins;
-          });
+        if (bucket.length !== 2) return;
+        const aId = bucket[0].id;
+        const bId = bucket[1].id;
+        const ab = (h2hWins[aId] && h2hWins[aId][bId]) || 0;
+        const ba = (h2hWins[bId] && h2hWins[bId][aId]) || 0;
+        if (ab !== ba) {
+          h2hPointsByPlayer[aId] = ab;
+          h2hPointsByPlayer[bId] = ba;
         }
       });
 
@@ -5006,7 +4989,10 @@ service cloud.firestore {
               ${players.length === 0 ? `<div class="text-center py-4 text-slate-500 text-[11px]">Henüz oyuncu eklenmedi.</div>` : players.map((p, i) => `
                 <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs">
                   <span class="font-medium text-slate-200 truncate pr-2"><span class="text-slate-500 mr-1.5 text-[11px]">${i + 1}.</span>${escapeHtml(p.name)}</span>
-                  <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs shrink-0" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openEditPlayerNameModal('${p.id}')" class="text-amber-400 hover:text-amber-300 px-1.5 py-0.5 text-xs" title="İsmini Düzenle (Kura PIN)"><i class="fa-solid fa-pen-to-square"></i></button>
+                    <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
+                  </div>
                 </div>
               `).join('')}
             </div>
@@ -5478,10 +5464,7 @@ service cloud.firestore {
       if (!assertAdminAndDrawPinSession()) return;
       const player = (currentTournament.players || []).find(p => p.id === pid);
       if (!player) return;
-      const playerHasMatches = Object.values(tournamentMatches).some(m => m.p1Id === pid || m.p2Id === pid);
-      const noteHtml = playerHasMatches
-        ? `<p class="text-[11px] text-slate-400 mt-1.5">Bu turun maçları devam ederken kaldırılan oyuncuyu daha sonra <b>Kaldırılan Oyuncular</b> bölümünden aynı isimle geri alabilirsiniz; puanı ve maçları korunur.</p>`
-        : '';
+// ... existing code ... -->
       openModal(
         'Emin misin?',
         `<p class="text-xs text-slate-300"><b>${escapeHtml(player.name)}</b> oyuncusunu listeden kaldırmak istediğinize emin misiniz?</p>${noteHtml}`,
@@ -5490,6 +5473,126 @@ service cloud.firestore {
           <button onclick="confirmRemovePlayer('${pid}')" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold">Kaldır</button>
         `
       );
+    };
+
+    // ==========================================
+    // KURA PIN İLE OYUNCU İSMİ DÜZENLEME (AKTİF TUR MAÇLARI + PUAN DURUMU)
+    // ==========================================
+    window.openEditPlayerNameModal = function(pid) {
+      if (!assertAdminSession()) return;
+      const player = (currentTournament?.players || []).find(p => p.id === pid);
+      if (!player) return;
+
+      requireDrawPinVerification(`"${player.name}" oyuncusunun ismini düzenlemek`, () => {
+        if (!assertAdminAndDrawPinSession()) return;
+        const latestPlayer = (currentTournament?.players || []).find(p => p.id === pid);
+        if (!latestPlayer) return;
+
+        const body = `
+          <div class="space-y-3 text-left">
+            <div class="p-2.5 rounded-xl bg-purple-950/35 border border-purple-500/35 text-purple-200 text-xs">
+              <i class="fa-solid fa-pen-to-square text-purple-400 mr-1"></i>
+              Oyuncu ismi güncellendiğinde <b>oyuncu listesinde</b>, <b>aktif turun tüm maçlarında</b> (oynanmış, canlı veya sıradaki) ve <b>puan durumunda</b> otomatik olarak yeni isim görünecektir.
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">Yeni Oyuncu Adı Soyadı</label>
+              <input id="edit-player-name-input" type="text" maxlength="45" value="${escapeHtml(latestPlayer.name)}" onkeydown="if(event.key==='Enter') submitEditPlayerName('${pid}')" class="w-full bg-slate-950 border border-slate-700 focus:border-purple-500 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+            </div>
+          </div>
+        `;
+        const actions = `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Vazgeç</button>
+          <button onclick="submitEditPlayerName('${pid}')" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-check"></i> İsmi Güncelle
+          </button>
+        `;
+        openModal('Oyuncu İsmini Düzenle', body, actions);
+        setTimeout(() => {
+          const inp = document.getElementById('edit-player-name-input');
+          if (inp) { inp.focus(); inp.select(); }
+        }, 50);
+      });
+    };
+
+    window.submitEditPlayerName = async function(pid) {
+      if (!assertAdminAndDrawPinSession()) return;
+      const t = currentTournament;
+      const oldPlayer = (t.players || []).find(p => p.id === pid);
+      if (!oldPlayer) {
+        closeModal();
+        return;
+      }
+
+      const inputEl = document.getElementById('edit-player-name-input');
+      const newName = sanitizeTextInput(inputEl ? inputEl.value : '', 45);
+      if (!newName) {
+        showToast('Lütfen geçerli bir oyuncu ismi girin.', 'warning');
+        return;
+      }
+      if (newName === oldPlayer.name) {
+        closeModal();
+        return;
+      }
+
+      const duplicate = (t.players || []).some(
+        p => p.id !== pid && p.name.toLocaleLowerCase('tr-TR') === newName.toLocaleLowerCase('tr-TR')
+      );
+      if (duplicate) {
+        showToast('Bu isimde başka bir oyuncu listede zaten mevcut.', 'warning');
+        return;
+      }
+
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
+
+      closeModal();
+
+      const updatedPlayers = (t.players || []).map(p => (p.id === pid ? { ...p, name: newName } : p));
+      const activeRoundNum = (getActiveGroupRound(t) || {}).roundNumber || 1;
+      const maxKoRound = Object.values(tournamentMatches)
+        .filter(m => m.stage === 'knockout' && !m.isThirdPlace)
+        .reduce((mx, m) => Math.max(mx, m.round || 0), -1);
+
+      // Aktif turun maçlarındaki (ve genel maç kayıtlarındaki) isim alanlarını güncelle
+      const matchesToUpdate = Object.values(tournamentMatches).filter(m => {
+        if (m.p1Id !== pid && m.p2Id !== pid) return false;
+        if (m.stage === 'group') {
+          return (m.groupRound || 1) === activeRoundNum;
+        }
+        if (m.stage === 'knockout') {
+          return (m.round || 0) === maxKoRound || m.status !== 'completed';
+        }
+        return true;
+      });
+
+      const tournamentUpdatePayload = {
+        players: updatedPlayers,
+        updatedAt: Date.now()
+      };
+      if (t.championName && t.championName === oldPlayer.name) {
+        tournamentUpdatePayload.championName = newName;
+      }
+
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), tournamentUpdatePayload);
+
+        await Promise.all(matchesToUpdate.map(m => {
+          const patch = { updatedAt: Date.now() };
+          if (m.p1Id === pid) patch.p1Name = newName;
+          if (m.p2Id === pid) patch.p2Name = newName;
+          if (m.replacementNote && oldPlayer.name && m.replacementNote.includes(oldPlayer.name)) {
+            patch.replacementNote = m.replacementNote.replaceAll(oldPlayer.name, newName);
+          }
+          return updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), patch);
+        }));
+
+        showToast(`"${oldPlayer.name}" → "${newName}" olarak güncellendi!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Oyuncu ismi güncellenirken hata oluştu.', 'error');
+      }
     };
 
     window.confirmRemovePlayer = async function(pid) {
