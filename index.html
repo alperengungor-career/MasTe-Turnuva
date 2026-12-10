@@ -4005,11 +4005,11 @@ service cloud.firestore {
         if (a.noShow !== b.noShow) return a.noShow ? 1 : -1;
         if (b.points !== a.points) return b.points - a.points;
         if (b.won !== a.won) return b.won - a.won;
-        if (b.setDiff !== a.setDiff) return b.setDiff - a.setDiff;
-        if (b.ptsDiff !== a.ptsDiff) return b.ptsDiff - a.ptsDiff;
         const aBeatB = (h2hWins[a.id] && h2hWins[a.id][b.id]) || 0;
         const bBeatA = (h2hWins[b.id] && h2hWins[b.id][a.id]) || 0;
         if (bBeatA !== aBeatB) return bBeatA - aBeatB;
+        if (b.setDiff !== a.setDiff) return b.setDiff - a.setDiff;
+        if (b.ptsDiff !== a.ptsDiff) return b.ptsDiff - a.ptsDiff;
         if (b.setsWon !== a.setsWon) return b.setsWon - a.setsWon;
         if (b.ptsWon !== a.ptsWon) return b.ptsWon - a.ptsWon;
         return 0;
@@ -4138,7 +4138,7 @@ service cloud.firestore {
               </div>
             ` : ''}
             <div class="text-[9.5px] sm:text-[10.5px] text-slate-400 leading-tight">
-              <span class="text-slate-500 font-bold">Sıralama:</span> Puan &gt; Galibiyet &gt; Set Averajı &gt; Sayı Averajı &gt; İkili Averaj &gt; Alınan Set &gt; Alınan Sayı
+              <span class="text-slate-500 font-bold">Sıralama:</span> Puan &gt; Galibiyet &gt; İkili Averaj &gt; Set Averajı &gt; Sayı Averajı &gt; Alınan Set &gt; Alınan Sayı
             </div>
           </div>
         </div>
