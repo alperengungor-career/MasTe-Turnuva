@@ -4145,14 +4145,6 @@ service cloud.firestore {
         return;
       }
 
-      const conflict = (t.players || []).some(
-        p => p.id !== playerId && resolvePlayerNameForRound(t, p.id, targetRound).toLocaleLowerCase('tr-TR') === newName.toLocaleLowerCase('tr-TR')
-      );
-      if (conflict) {
-        showToast('Bu isimde başka bir oyuncu zaten mevcut!', 'warning');
-        return;
-      }
-
       closeModal();
 
       if (!(await ensureFirebaseAuth())) {
