@@ -548,10 +548,8 @@
     // KRİPTOGRAFİK PIN HASH (SHA-256 + SALT) & GÜVENLİK YARDIMCILARI
     // ==========================================
     const PIN_VERIFICATION_STORAGE_KEY = 'maste_verified_hashes_v2';
-    const pinAttemptTracker = {}; // { [tournamentId]: { count, lockedUntil } }
-    const drawPinAttemptTracker = {}; // { [tournamentId]: { count, lockedUntil } }
-    // Oturum içi bellek-tabanlı Kura & İşlem Alt PIN doğrulama haritası: { [tournamentId]: verifiedDrawPinHash }
-    // Hiçbir şekilde localStorage'da veya kodda düz metin olarak saklanmaz; sayfa yenilendiğinde veya rol/turnuva değişiminde otomatik kilitlenir.
+    const pinAttemptTracker = {};
+    const drawPinAttemptTracker = {};
     const sessionUnlockedDrawHashes = new Map();
 
     function generateCryptoSalt(byteLength = 16) {
@@ -574,7 +572,6 @@
         const digest = await window.crypto.subtle.digest('SHA-256', data);
         return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
       }
-      // Fallback (yalnızca Web Crypto olmayan çok eski ortamlarda)
       let h1 = 0x811c9dc5;
       for (let i = 0; i < payload.length; i++) {
         h1 ^= payload.charCodeAt(i);
@@ -1480,14 +1477,62 @@ service cloud.firestore {
       return `${baseUrl}?kod=${code}`;
     }
 
-    function resolvePlayerName(t, pid, fallback = '') {
+    // ==========================================
+    // TUR BAZLI OYUNCU İSMİ ÇÖZÜMLEME (nameHistory)
+    // ==========================================
+    function findPlayerRecord(t, pid) {
+      if (!t || !pid) return null;
+      const active = (t.players || []).find(p => p.id === pid);
+      if (active) return active;
+      const removed = (t.removedPlayers || []).find(p => p.id === pid);
+      if (removed) return removed;
+      return null;
+    }
+
+    // Belirli bir grup turu (roundNumber >= 1) veya eleme/güncel aşama (roundNumber == null/Infinity) için oyuncunun o turdaki adını döndürür
+    function resolvePlayerNameForRound(t, pid, roundNumber = null, fallback = '') {
       if (!pid) return fallback || '';
-      const active = (t?.players || []).find(p => p.id === pid);
-      if (active) return active.name;
-      const removed = (t?.removedPlayers || []).find(p => p.id === pid);
-      if (removed) return removed.name;
+      const rec = findPlayerRecord(t, pid);
+      if (rec) {
+        const hist = Array.isArray(rec.nameHistory) ? rec.nameHistory : null;
+        if (hist && hist.length > 0) {
+          const sorted = [...hist]
+            .filter(h => h && typeof h.name === 'string' && h.name.trim())
+            .sort((a, b) => (a.fromRound || 1) - (b.fromRound || 1));
+          if (sorted.length > 0) {
+            if (roundNumber === null || roundNumber === undefined || roundNumber === Infinity) {
+              return sorted[sorted.length - 1].name;
+            }
+            let chosen = sorted[0].name;
+            for (const entry of sorted) {
+              if ((entry.fromRound || 1) <= roundNumber) {
+                chosen = entry.name;
+              } else {
+                break;
+              }
+            }
+            return chosen;
+          }
+        }
+        if (rec.name) return rec.name;
+      }
       if (fallback && !String(fallback).startsWith('p_')) return fallback;
       return 'Bilinmeyen Oyuncu';
+    }
+
+    function resolvePlayerName(t, pid, fallback = '') {
+      return resolvePlayerNameForRound(t, pid, Infinity, fallback);
+    }
+
+    function resolveMatchPlayerName(t, match, slot) {
+      const pid = slot === 'p1' ? match?.p1Id : match?.p2Id;
+      const storedName = slot === 'p1' ? match?.p1Name : match?.p2Name;
+      if (!pid) return storedName || 'Bekleniyor...';
+      if (match && match.stage === 'group') {
+        const rNum = match.groupRound || 1;
+        return resolvePlayerNameForRound(t, pid, rNum, storedName);
+      }
+      return resolvePlayerNameForRound(t, pid, Infinity, storedName);
     }
 
     function getGroupAdvanceCount(group, round, tournament) {
@@ -1552,14 +1597,16 @@ service cloud.firestore {
       if (!round || !round.groups) return { byGroup: [], flat: [] };
       const byGroup = round.groups.map(g => {
         const gAdvance = getGroupAdvanceCount(g, round, tournament);
-        return calculateGroupStandings(g).filter(r => !r.noShow).slice(0, gAdvance);
+        return calculateGroupStandings(g, round.roundNumber).filter(r => !r.noShow).slice(0, gAdvance);
       });
       const flat = [];
       const maxAdvance = byGroup.reduce((mx, arr) => Math.max(mx, arr.length), 0);
       for (let rank = 0; rank < maxAdvance; rank++) {
         for (let gIdx = 0; gIdx < byGroup.length; gIdx++) {
           if (byGroup[gIdx][rank]) {
-            flat.push({ id: byGroup[gIdx][rank].id, name: byGroup[gIdx][rank].name, prevGroupIdx: gIdx, prevRank: rank });
+            const qId = byGroup[gIdx][rank].id;
+            const latestName = resolvePlayerNameForRound(tournament, qId, Infinity, byGroup[gIdx][rank].name);
+            flat.push({ id: qId, name: latestName, prevGroupIdx: gIdx, prevRank: rank });
           }
         }
       }
@@ -2224,7 +2271,6 @@ service cloud.firestore {
           saveVerifiedHashForTournament(currentTournament.id, 'spectator', null);
           showToast('PIN kodu değiştirildiği için oturumunuz Seyirci moduna alındı.', 'warning');
         }
-        // Eğer başka bir yönetici Kura PIN'ini değiştirdiyse mevcut oturumdaki eski anahtarı otomatik kilitle
         if (sessionUnlockedDrawHashes.has(currentTournament.id) && !isDrawPinUnlocked(currentTournament)) {
           lockDrawPinSession(currentTournament.id);
           showToast('Oyuncular & Kura PIN kodu güncellendiği için erişim yeniden kilitlendi.', 'warning');
@@ -2627,7 +2673,6 @@ service cloud.firestore {
       }
       if (currentTournament) {
         renderTournamentUI();
-        // Yönetici Oyuncular & Kura sekmesine geçtiğinde aktif Kura PIN'i henüz açılmamışsa otomatik PIN sor / kurulum aç
         if (tab === 'admin' && currentRole === 'admin' && !isDrawPinUnlocked(currentTournament)) {
           requireDrawPinVerification('Oyuncular & Kura sayfasını açmak', () => {
             renderAdminTab();
@@ -2776,7 +2821,6 @@ service cloud.firestore {
       return String(dayStr || '').trim();
     }
 
-    // DÜZELTİLDİ: Eleme aşamasında tek bir maç bittiğinde aynı turdaki diğer maçlar "TUR GEÇİLDİ" olarak işaretlenmez!
     function isMatchFromSupersededRound(m) {
       if (!m || !currentTournament || m.status === 'completed' || m.status === 'cancelled') return false;
       const t = currentTournament;
@@ -2790,8 +2834,6 @@ service cloud.firestore {
           x => x.stage === 'knockout' && !x.isThirdPlace
         );
         const sameRoundMatches = allMainKo.filter(x => (x.round || 0) === mRound);
-        // Aynı turdaki maçların tamamı henüz bitmediyse bu maç kesinlikle "TUR GEÇİLDİ" değildir!
-        // Ancak sonraki turlardan birinde aktif/oynanan bir maç varsa veya aynı tur tamamen bittiyse superseded sayılır.
         const isLaterRoundActuallyPlaying = allMainKo.some(
           x => (x.round || 0) > mRound && (x.status === 'live' || x.status === 'completed')
         );
@@ -2855,9 +2897,12 @@ service cloud.firestore {
       const trimmedPlayerQuery = (matchPlayerQuery || '').trim().toLocaleLowerCase('tr-TR');
       if (trimmedPlayerQuery) {
         matches = matches.filter(m => {
-          const p1Name = (m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : '').toLocaleLowerCase('tr-TR');
-          const p2Name = (m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : '').toLocaleLowerCase('tr-TR');
-          return p1Name.includes(trimmedPlayerQuery) || p2Name.includes(trimmedPlayerQuery);
+          const p1Name = (m.p1Id ? resolveMatchPlayerName(currentTournament, m, 'p1') : '').toLocaleLowerCase('tr-TR');
+          const p2Name = (m.p2Id ? resolveMatchPlayerName(currentTournament, m, 'p2') : '').toLocaleLowerCase('tr-TR');
+          const p1Latest = (m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : '').toLocaleLowerCase('tr-TR');
+          const p2Latest = (m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : '').toLocaleLowerCase('tr-TR');
+          return p1Name.includes(trimmedPlayerQuery) || p2Name.includes(trimmedPlayerQuery) ||
+                 p1Latest.includes(trimmedPlayerQuery) || p2Latest.includes(trimmedPlayerQuery);
         });
       }
 
@@ -2877,7 +2922,6 @@ service cloud.firestore {
         const rA = a.stage === 'knockout' ? (1000 + (a.round || 0)) : (a.groupRound || 1);
         const rB = b.stage === 'knockout' ? (1000 + (b.round || 0)) : (b.groupRound || 1);
         if (rA !== rB) {
-          // Eleme maçlarında mevcut aktif tur üstte kalsın
           if (a.stage === 'knockout' && b.stage === 'knockout') return rA - rB;
           return rB - rA;
         }
@@ -3098,8 +3142,8 @@ service cloud.firestore {
       const m = tournamentMatches[matchId];
       if (!m || !currentTournament) return;
 
-      const p1Label = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : 'Bekleniyor...';
-      const p2Label = m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : 'Bekleniyor...';
+      const p1Label = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Label = resolveMatchPlayerName(currentTournament, m, 'p2');
 
       requireDrawPinVerification(`"${p1Label} vs ${p2Label}" maçını kalıcı olarak kaldırmak`, () => {
         if (!assertAdminAndDrawPinSession()) return;
@@ -3158,7 +3202,6 @@ service cloud.firestore {
       try {
         await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${matchId}`));
 
-        // Eğer eleme maçıysa ve kazanan/kaybeden bir sonraki tura yazıldıysa, sonraki maçtaki bekleyen slotu temizle
         if (m.stage === 'knockout' && m.nextMatchId && prevWinnerId) {
           const nextMatch = tournamentMatches[m.nextMatchId];
           if (nextMatch && nextMatch.status === 'pending') {
@@ -3191,8 +3234,8 @@ service cloud.firestore {
       const isReady = m.p1Id && m.p2Id && !isSuperseded;
       const canRef = (currentRole === 'referee' || currentRole === 'admin') && isReady;
       const lockedByOther = isMatchLockedByOther(m);
-      const p1DisplayName = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : 'Bekleniyor...';
-      const p2DisplayName = m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : 'Bekleniyor...';
+      const p1DisplayName = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2DisplayName = resolveMatchPlayerName(currentTournament, m, 'p2');
       const rounds = getGroupRounds(currentTournament);
       const isFinal = m.stage === 'knockout' && !m.isThirdPlace && !m.nextMatchId;
       let stageLabel = m.isThirdPlace ? 'Üçüncülük Maçı' : (m.roundName || 'Eleme');
@@ -3405,8 +3448,8 @@ service cloud.firestore {
       if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
-      const p1Label = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : 'Bekleniyor...';
-      const p2Label = m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : 'Bekleniyor...';
+      const p1Label = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Label = resolveMatchPlayerName(currentTournament, m, 'p2');
       const existingDays = Array.from(new Set(
         Object.values(tournamentMatches).map(x => (x.matchDay || '').trim()).filter(Boolean)
       ));
@@ -3510,8 +3553,8 @@ service cloud.firestore {
 
           <div class="max-h-[52vh] overflow-y-auto space-y-2 pr-1">
             ${editableMatches.map(m => {
-              const p1 = m.p1Id ? resolvePlayerName(currentTournament, m.p1Id, m.p1Name) : 'Bekleniyor...';
-              const p2 = m.p2Id ? resolvePlayerName(currentTournament, m.p2Id, m.p2Name) : 'Bekleniyor...';
+              const p1 = resolveMatchPlayerName(currentTournament, m, 'p1');
+              const p2 = resolveMatchPlayerName(currentTournament, m, 'p2');
               return `
                 <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
                   <div class="min-w-0 flex-1">
@@ -3593,12 +3636,14 @@ service cloud.firestore {
         showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
         return;
       }
+      const p1Label = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Label = resolveMatchPlayerName(currentTournament, m, 'p2');
       const existingRef = (m.refereeName || m.tableNo || '').trim();
       const existingTable = sanitizeTableNumber(m.tableNumber);
       const body = `
         <div class="space-y-3.5 text-left">
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
-            <div class="text-sm font-extrabold text-white">${escapeHtml(m.p1Name)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(m.p2Name)}</div>
+            <div class="text-sm font-extrabold text-white">${escapeHtml(p1Label)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(p2Label)}</div>
             <div class="text-xs text-slate-400 mt-1">Skor: <b class="text-white">${m.p1Sets || 0} - ${m.p2Sets || 0}</b> (${m.currentP1Score || 0} - ${m.currentP2Score || 0})</div>
           </div>
 
@@ -3685,8 +3730,12 @@ service cloud.firestore {
             return;
           }
         }
+        const resolvedP1 = resolveMatchPlayerName(currentTournament, latestMatch, 'p1');
+        const resolvedP2 = resolveMatchPlayerName(currentTournament, latestMatch, 'p2');
         const updated = {
           ...latestMatch,
+          p1Name: resolvedP1,
+          p2Name: resolvedP2,
           status: 'live',
           refereeName: finalRefereeName,
           refereeHistory: updatedHistory,
@@ -3721,11 +3770,13 @@ service cloud.firestore {
         showToast('Bu maç şu anda başka bir hakem tarafından yönetiliyor.', 'warning');
         return;
       }
+      const p1Label = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Label = resolveMatchPlayerName(currentTournament, m, 'p2');
       const existingTable = sanitizeTableNumber(m.tableNumber);
       const body = `
         <div class="space-y-3 text-left">
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
-            <div class="text-sm font-extrabold text-white">${escapeHtml(m.p1Name)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(m.p2Name)}</div>
+            <div class="text-sm font-extrabold text-white">${escapeHtml(p1Label)} <span class="text-slate-500 mx-1">vs</span> ${escapeHtml(p2Label)}</div>
           </div>
           <div class="grid grid-cols-3 gap-2.5">
             <div class="col-span-2">
@@ -3741,8 +3792,8 @@ service cloud.firestore {
             <div>
               <label class="block text-xs font-bold text-slate-400 mb-1">İlk Servis</label>
               <select id="pm-server" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white outline-none">
-                <option value="p1">${escapeHtml(m.p1Name)}</option>
-                <option value="p2">${escapeHtml(m.p2Name)}</option>
+                <option value="p1">${escapeHtml(p1Label)}</option>
+                <option value="p2">${escapeHtml(p2Label)}</option>
               </select>
             </div>
             <div>
@@ -3808,8 +3859,13 @@ service cloud.firestore {
         updatedHistory.push(refereeName);
       }
 
+      const resolvedP1 = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const resolvedP2 = resolveMatchPlayerName(currentTournament, m, 'p2');
+
       const updated = {
         ...m,
+        p1Name: resolvedP1,
+        p2Name: resolvedP2,
         status: 'live',
         refRequest: null,
         approvedRefSessionId: DEVICE_SESSION_ID,
@@ -3843,9 +3899,11 @@ service cloud.firestore {
       if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
       if (!m) return;
+      const p1Label = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Label = resolveMatchPlayerName(currentTournament, m, 'p2');
       openModal(
         'Maçı Sıfırla',
-        `<b>${escapeHtml(m.p1Name)} vs ${escapeHtml(m.p2Name)}</b> maçının skoru silinip tekrar "Bekliyor" durumuna alınsın mı?`,
+        `<b>${escapeHtml(p1Label)} vs ${escapeHtml(p2Label)}</b> maçının skoru silinip tekrar "Bekliyor" durumuna alınsın mı?`,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
           <button onclick="resetMatch('${matchId}')" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold">Sıfırla</button>
@@ -3909,10 +3967,17 @@ service cloud.firestore {
     };
 
     // ==========================================
-    // SEKME: PUAN DURUMU (ÇOK TURLU GRUPLAR)
+    // SEKME: PUAN DURUMU (ÇOK TURLU GRUPLAR + SADECE 2 KİŞİLİK EŞİTLİKTE İKİLİ AVERAJ)
     // ==========================================
-    function calculateGroupStandings(group) {
+    function calculateGroupStandings(group, roundNumberOverride = null) {
       if (!group || !currentTournament) return [];
+      const resolvedRoundNum = roundNumberOverride !== null && roundNumberOverride !== undefined
+        ? roundNumberOverride
+        : (() => {
+            const found = findGroupWithRound(currentTournament, group.id);
+            return found ? found.round.roundNumber : 1;
+          })();
+
       const noShowSet = new Set(group.noShowPlayerIds || []);
       const waitingSet = new Set(group.waitingPlayerIds || []);
       const activePlayersMap = new Map((currentTournament.players || []).map(p => [p.id, p]));
@@ -3925,7 +3990,7 @@ service cloud.firestore {
         h2hWins[pid] = {};
         statsMap[pid] = {
           id: pid,
-          name: player.name,
+          name: resolvePlayerNameForRound(currentTournament, pid, resolvedRoundNum, player.name),
           noShow: noShowSet.has(pid),
           waiting: waitingSet.has(pid),
           played: 0,
@@ -4001,44 +4066,39 @@ service cloud.firestore {
         ptsDiff: r.ptsWon - r.ptsLost
       }));
 
-      // Eşit puan ve galibiyete sahip oyuncuları grupla:
-      // İkili averaj YALNIZCA aynı puan ve galibiyete sahip tam olarak 2 oyuncu varsa
-      // ve bu 2 oyuncu kendi aralarında maç yapmışsa uygulanır.
-      // Aynı puan ve galibiyete sahip 3 veya daha fazla oyuncu varsa ikili averaja bakılmaz;
-      // doğrudan Puan > Galibiyet > Set Averajı > Sayı Averajı > Alınan Set > Alınan Sayı uygulanır.
-      const tieGroupKey = (r) => `${r.noShow ? 1 : 0}_${r.points}_${r.won}`;
-      const tieBuckets = new Map();
+      // Aynı Puan ve Galibiyete sahip grup sayısını hesapla:
+      // İkili averaj YALNIZCA bu eşitlik grubunda tam olarak 2 oyuncu varsa ve birbirleriyle maç yapmışlarsa uygulanır.
+      // 3 veya daha fazla oyuncu aynı puan ve galibiyete sahipse ikili averaja kesinlikle bakılmaz!
+      const tieGroupCounts = {};
       rows.forEach(r => {
-        const k = tieGroupKey(r);
-        if (!tieBuckets.has(k)) tieBuckets.set(k, []);
-        tieBuckets.get(k).push(r);
-      });
-
-      const h2hPointsByPlayer = {};
-      tieBuckets.forEach((bucket) => {
-        if (bucket.length !== 2) return;
-        const aId = bucket[0].id;
-        const bId = bucket[1].id;
-        const ab = (h2hWins[aId] && h2hWins[aId][bId]) || 0;
-        const ba = (h2hWins[bId] && h2hWins[bId][aId]) || 0;
-        if (ab !== ba) {
-          h2hPointsByPlayer[aId] = ab;
-          h2hPointsByPlayer[bId] = ba;
-        }
+        if (r.noShow) return;
+        const key = `${r.points}|${r.won}`;
+        tieGroupCounts[key] = (tieGroupCounts[key] || 0) + 1;
       });
 
       rows.sort((a, b) => {
+        // 1. Gelmeyen (noShow) en altta
         if (a.noShow !== b.noShow) return a.noShow ? 1 : -1;
+        // 2. Puan
         if (b.points !== a.points) return b.points - a.points;
+        // 3. Galibiyet
         if (b.won !== a.won) return b.won - a.won;
-        if (h2hPointsByPlayer[a.id] !== undefined && h2hPointsByPlayer[b.id] !== undefined) {
-          if (h2hPointsByPlayer[b.id] !== h2hPointsByPlayer[a.id]) {
-            return h2hPointsByPlayer[b.id] - h2hPointsByPlayer[a.id];
-          }
+
+        // 4. İkili Averaj (Sadece aynı puan ve galibiyete sahip toplam 2 kişi varsa ve birbirleriyle maç yapmışlarsa)
+        const tieCount = tieGroupCounts[`${a.points}|${a.won}`] || 0;
+        if (tieCount === 2) {
+          const aBeatB = (h2hWins[a.id] && h2hWins[a.id][b.id]) || 0;
+          const bBeatA = (h2hWins[b.id] && h2hWins[b.id][a.id]) || 0;
+          if (bBeatA !== aBeatB) return bBeatA - aBeatB;
         }
+
+        // 5. Set Averajı
         if (b.setDiff !== a.setDiff) return b.setDiff - a.setDiff;
+        // 6. Sayı Averajı
         if (b.ptsDiff !== a.ptsDiff) return b.ptsDiff - a.ptsDiff;
+        // 7. Alınan Set
         if (b.setsWon !== a.setsWon) return b.setsWon - a.setsWon;
+        // 8. Alınan Sayı
         if (b.ptsWon !== a.ptsWon) return b.ptsWon - a.ptsWon;
         return 0;
       });
@@ -4049,6 +4109,145 @@ service cloud.firestore {
     window.setViewedGroupRound = function(roundNumber) {
       viewedGroupRound = roundNumber;
       renderGroupsTab();
+    };
+
+    // ==========================================
+    // PUAN DURUMU SAYFASINDAN TUR BAZLI OYUNCU İSMİ DEĞİŞTİRME (KURA PIN İLE)
+    // ==========================================
+    window.requestRenamePlayerInRound = function(playerId, roundNumber) {
+      if (!assertAdminSession()) return;
+      const t = currentTournament;
+      if (!t) return;
+      const currentRoundName = resolvePlayerNameForRound(t, playerId, roundNumber, '');
+
+      requireDrawPinVerification(`${roundNumber}. Tur itibariyle "${currentRoundName}" ismini değiştirmek`, () => {
+        if (!assertAdminAndDrawPinSession()) return;
+        const latestName = resolvePlayerNameForRound(t, playerId, roundNumber, currentRoundName);
+        const body = `
+          <div class="space-y-3 text-left">
+            <div class="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 text-sky-200 text-xs leading-relaxed">
+              <i class="fa-solid fa-circle-info text-sky-400 mr-1"></i>
+              <b>${escapeHtml(latestName)}</b> oyuncusunun adını <b>${roundNumber}. Tur</b> itibariyle değiştirmek üzeresiniz:
+              <ul class="list-disc pl-4 mt-1.5 space-y-1 text-[11px] text-slate-300">
+                <li><b>Geçmiş turlar (${roundNumber}. tur öncesi)</b> ve geçmiş grup maçlarındaki eski adı <b>değişmez</b>.</li>
+                <li><b>${roundNumber}. Tur ve sonraki turlarda</b> (puan durumu, eleme ağacı ve maçlar) yeni adıyla devam eder.</li>
+              </ul>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1">Yeni Oyuncu Adı (${roundNumber}. Tur İtibariyle)</label>
+              <input id="round-rename-player-input" type="text" maxlength="45" value="${escapeHtml(latestName)}"
+                onkeydown="if(event.key==='Enter') executeRenamePlayerInRound('${playerId}', ${roundNumber})"
+                placeholder="Yeni oyuncu adını yazın..."
+                class="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+            </div>
+          </div>
+        `;
+        const actions = `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Vazgeç</button>
+          <button onclick="executeRenamePlayerInRound('${playerId}', ${roundNumber})" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-extrabold flex items-center gap-1.5">
+            <i class="fa-solid fa-check"></i> İsmi Güncelle
+          </button>
+        `;
+        openModal(`${roundNumber}. Tur İtibariyle İsim Değiştir`, body, actions);
+        setTimeout(() => {
+          const inp = document.getElementById('round-rename-player-input');
+          if (inp) { inp.focus(); inp.select(); }
+        }, 50);
+      });
+    };
+
+    window.executeRenamePlayerInRound = async function(playerId, roundNumber) {
+      if (!assertAdminAndDrawPinSession()) return;
+      const t = currentTournament;
+      if (!t) return;
+
+      const inp = document.getElementById('round-rename-player-input');
+      const newName = sanitizeTextInput(inp ? inp.value : '', 45);
+      if (!newName) {
+        showToast('Lütfen geçerli bir oyuncu adı girin.', 'warning');
+        return;
+      }
+
+      const oldNameInRound = resolvePlayerNameForRound(t, playerId, roundNumber, '');
+      if (newName === oldNameInRound) {
+        closeModal();
+        showToast('İsimde değişiklik yapılmadı.', 'info');
+        return;
+      }
+
+      // Aynı isimde başka aktif oyuncu var mı kontrol et
+      const duplicatePlayer = (t.players || []).find(
+        p => p.id !== playerId && p.name.toLocaleLowerCase('tr-TR') === newName.toLocaleLowerCase('tr-TR')
+      );
+      if (duplicatePlayer) {
+        showToast('Bu isimde başka bir oyuncu zaten turnuvada kayıtlı.', 'warning');
+        return;
+      }
+
+      closeModal();
+
+      if (!(await ensureFirebaseAuth())) {
+        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
+        return;
+      }
+
+      const buildUpdatedPlayerObj = (p) => {
+        if (!p || p.id !== playerId) return p;
+        const baseName = p.name || oldNameInRound;
+        const existingHist = Array.isArray(p.nameHistory) && p.nameHistory.length > 0
+          ? p.nameHistory.map(h => ({ fromRound: h.fromRound || 1, name: h.name }))
+          : [{ fromRound: 1, name: baseName }];
+
+        // roundNumber ve sonrasındaki kayıtları temizleyip yeni kaydı ekle (böylece roundNumber itibariyle yeni ad geçerli olur, < roundNumber korunur)
+        const keptBefore = existingHist.filter(h => (h.fromRound || 1) < roundNumber);
+        if (keptBefore.length === 0 && roundNumber > 1) {
+          keptBefore.push({ fromRound: 1, name: baseName });
+        }
+        keptBefore.push({ fromRound: roundNumber, name: newName });
+        keptBefore.sort((a, b) => (a.fromRound || 1) - (b.fromRound || 1));
+
+        return {
+          ...p,
+          name: newName,
+          nameHistory: keptBefore
+        };
+      };
+
+      const updatedPlayers = (t.players || []).map(buildUpdatedPlayerObj);
+      const updatedRemovedPlayers = (t.removedPlayers || []).map(buildUpdatedPlayerObj);
+
+      // Sadece değiştirilen tur (roundNumber) ve sonrasındaki grup maçları ile eleme maçlarındaki isimleri güncelle; geçmiş turlara dokunma!
+      const matchesToUpdate = Object.values(tournamentMatches).filter(m => {
+        if (m.p1Id !== playerId && m.p2Id !== playerId) return false;
+        if (m.stage === 'group') {
+          return (m.groupRound || 1) >= roundNumber;
+        }
+        return m.stage === 'knockout';
+      });
+
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), {
+          players: updatedPlayers,
+          removedPlayers: updatedRemovedPlayers,
+          updatedAt: Date.now()
+        });
+
+        await Promise.all(matchesToUpdate.map(m => {
+          const nextP1Name = m.p1Id === playerId ? newName : m.p1Name;
+          const nextP2Name = m.p2Id === playerId ? newName : m.p2Name;
+          if (nextP1Name === m.p1Name && nextP2Name === m.p2Name) return Promise.resolve();
+          return updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), {
+            p1Name: nextP1Name,
+            p2Name: nextP2Name,
+            updatedAt: Date.now()
+          });
+        }));
+
+        showToast(`${roundNumber}. Tur itibariyle oyuncu adı "${newName}" olarak güncellendi!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Oyuncu adı güncellenirken hata oluştu.', 'error');
+      }
     };
 
     // Grup bazlı çıkan kişi sayısını değiştirme (Yönetici + Kura PIN doğrulaması gerektirir)
@@ -4118,6 +4317,7 @@ service cloud.firestore {
       const isViewingActive = activeRound && selectedRound.roundNumber === activeRound.roundNumber;
       const canManageNoShow = currentRole === 'admin' || currentRole === 'referee';
       const isDrawUnlocked = currentRole === 'admin' && isDrawPinUnlocked(currentTournament);
+      const canAdminRenameInRound = currentRole === 'admin' && currentTournament.status !== 'completed';
 
       const groupAdvances = (selectedRound.groups || []).map(g => getGroupAdvanceCount(g, selectedRound, currentTournament));
       const allSameAdvance = groupAdvances.length > 0 && groupAdvances.every(v => v === groupAdvances[0]);
@@ -4166,7 +4366,7 @@ service cloud.firestore {
               </div>
             ` : ''}
             <div class="text-[9.5px] sm:text-[10.5px] text-slate-400 leading-tight">
-              <span class="text-slate-500 font-bold">Sıralama:</span> Puan &gt; Galibiyet &gt; İkili Averaj &gt; Set Averajı &gt; Sayı Averajı &gt; Alınan Set &gt; Alınan Sayı
+              <span class="text-slate-500 font-bold">Sıralama:</span> Puan &gt; Galibiyet &gt; İkili Averaj (2 Kişi) &gt; Set Averajı &gt; Sayı Averajı &gt; Alınan Set &gt; Alınan Sayı
             </div>
           </div>
         </div>
@@ -4174,13 +4374,13 @@ service cloud.firestore {
 
       html += `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">`;
       (selectedRound.groups || []).forEach(g => {
-        const standings = calculateGroupStandings(g);
+        const standings = calculateGroupStandings(g, selectedRound.roundNumber);
         const groupAdvance = getGroupAdvanceCount(g, selectedRound, currentTournament);
         const maxSelectable = Math.max(1, standings.length || (g.playerIds || []).length || defaultAdvance);
         const activeIdsSet = new Set((currentTournament.players || []).map(p => p.id));
         const waitingIds = (g.waitingPlayerIds || []).filter(id => activeIdsSet.has(id));
-        const getName = (id) => resolvePlayerName(currentTournament, id, id);
-        const showActionCol = canManageNoShow && isViewingActive;
+        const getName = (id) => resolvePlayerNameForRound(currentTournament, id, selectedRound.roundNumber, id);
+        const showActionCol = (canManageNoShow && isViewingActive) || canAdminRenameInRound;
 
         const badgeHtml = g.triangleCount === 0
           ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold hidden sm:inline">✓ Üçgensiz Kura</span>`
@@ -4228,12 +4428,21 @@ service cloud.firestore {
                     <th onclick="showColHint(this, 'Set Av.', 'Set Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[36px] sm:w-[50px] whitespace-nowrap cursor-pointer select-none" title="Set Averajı">Set Av.</th>
                     <th onclick="showColHint(this, 'Sayı Av.', 'Sayı Averajı', event)" class="py-2 px-0.5 font-bold text-center w-[40px] sm:w-[54px] whitespace-nowrap cursor-pointer select-none" title="Sayı Averajı">Sayı Av.</th>
                     <th class="py-2 pl-0.5 pr-1 sm:pr-2 font-bold text-center text-white w-[30px] sm:w-[44px] whitespace-nowrap" title="Puan">Puan</th>
-                    ${showActionCol ? `<th class="py-2 pr-1.5 font-bold text-right w-[54px] sm:w-[66px]"></th>` : ''}
+                    ${showActionCol ? `<th class="py-2 pr-1.5 font-bold text-right ${canManageNoShow && isViewingActive ? 'w-[74px] sm:w-[90px]' : 'w-[28px] sm:w-[34px]'}"></th>` : ''}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/70">
                   ${standings.map((r, idx) => {
                     const qualifies = !r.noShow && idx < groupAdvance;
+                    const renameBtnHtml = canAdminRenameInRound
+                      ? `<button onclick="requestRenamePlayerInRound('${r.id}', ${selectedRound.roundNumber})" class="w-5 h-5 sm:w-6 sm:h-6 rounded bg-sky-600/15 hover:bg-sky-600/35 text-sky-300 border border-sky-500/30 inline-flex items-center justify-center transition-colors shrink-0" title="${selectedRound.roundNumber}. Tur itibariyle oyuncu ismini değiştir (Kura PIN gerektirir)"><i class="fa-solid fa-pen text-[8px] sm:text-[9px]"></i></button>`
+                      : '';
+                    const noShowBtnHtml = (canManageNoShow && isViewingActive)
+                      ? (!r.noShow
+                          ? `<button onclick="openNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-red-600/15 hover:bg-red-600/30 text-red-400 border border-red-500/30 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap" title="Gelmeyen oyuncuyu işaretle">Gelmedi</button>`
+                          : `<button onclick="openUndoNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap inline-flex items-center gap-0.5" title="Gelmedi işlemini geri al ve maçlarını devam ettir"><i class="fa-solid fa-rotate-left text-[8px]"></i> Geri Al</button>`)
+                      : '';
+
                     return `
                       <tr class="${r.noShow ? 'bg-red-950/15' : qualifies ? 'bg-emerald-950/20' : 'hover:bg-slate-800/30'}">
                         <td class="py-2 pl-1.5 sm:pl-2 pr-0.5 font-black ${r.noShow ? 'text-red-400/70' : qualifies ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
@@ -4249,15 +4458,10 @@ service cloud.firestore {
                         <td class="py-2 pl-0.5 pr-1 sm:pr-2 text-center ${r.noShow ? 'opacity-50' : ''} font-black text-white tabular-nums">${r.points}</td>
                         ${showActionCol ? `
                           <td class="py-2 pr-1.5 text-right">
-                            ${!r.noShow ? `
-                              <button onclick="openNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-red-600/15 hover:bg-red-600/30 text-red-400 border border-red-500/30 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap" title="Gelmeyen oyuncuyu işaretle">
-                                Gelmedi
-                              </button>
-                            ` : `
-                              <button onclick="openUndoNoShowModal('${g.id}', '${r.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[8.5px] sm:text-[9px] font-bold transition-colors whitespace-nowrap inline-flex items-center gap-0.5" title="Gelmedi işlemini geri al ve maçlarını devam ettir">
-                                <i class="fa-solid fa-rotate-left text-[8px]"></i> Geri Al
-                              </button>
-                            `}
+                            <div class="inline-flex items-center justify-end gap-1">
+                              ${renameBtnHtml}
+                              ${noShowBtnHtml}
+                            </div>
                           </td>
                         ` : ''}
                       </tr>
@@ -4655,20 +4859,24 @@ service cloud.firestore {
       const finalMatch = lastRound && lastRound.length === 1 ? lastRound[0] : null;
 
       const championName = finalMatch && finalMatch.status === 'completed'
-        ? (finalMatch.winnerId === finalMatch.p1Id ? finalMatch.p1Name : finalMatch.p2Name)
+        ? resolvePlayerName(currentTournament, finalMatch.winnerId, finalMatch.winnerId === finalMatch.p1Id ? finalMatch.p1Name : finalMatch.p2Name)
         : null;
-      const runnerUpName = finalMatch && finalMatch.status === 'completed'
-        ? (finalMatch.winnerId === finalMatch.p1Id ? finalMatch.p2Name : finalMatch.p1Name)
+      const runnerUpId = finalMatch && finalMatch.status === 'completed'
+        ? (finalMatch.winnerId === finalMatch.p1Id ? finalMatch.p2Id : finalMatch.p1Id)
+        : null;
+      const runnerUpName = runnerUpId
+        ? resolvePlayerName(currentTournament, runnerUpId, runnerUpId === finalMatch.p1Id ? finalMatch.p1Name : finalMatch.p2Name)
         : null;
 
       let thirdPlaceName = null;
       if (thirdPlaceMatch && thirdPlaceMatch.status === 'completed') {
-        thirdPlaceName = thirdPlaceMatch.winnerId === thirdPlaceMatch.p1Id ? thirdPlaceMatch.p1Name : thirdPlaceMatch.p2Name;
+        thirdPlaceName = resolvePlayerName(currentTournament, thirdPlaceMatch.winnerId, thirdPlaceMatch.winnerId === thirdPlaceMatch.p1Id ? thirdPlaceMatch.p1Name : thirdPlaceMatch.p2Name);
       } else if (!thirdPlaceMatch && roundKeys.length >= 2) {
         const sfMatches = roundsMap[roundKeys[roundKeys.length - 2]] || [];
         const realSf = sfMatches.filter(m => !m.isBye);
         if (realSf.length === 1 && realSf[0].status === 'completed') {
-          thirdPlaceName = realSf[0].winnerId === realSf[0].p1Id ? realSf[0].p2Name : realSf[0].p1Name;
+          const sfLoserId = realSf[0].winnerId === realSf[0].p1Id ? realSf[0].p2Id : realSf[0].p1Id;
+          thirdPlaceName = resolvePlayerName(currentTournament, sfLoserId, sfLoserId === realSf[0].p1Id ? realSf[0].p1Name : realSf[0].p2Name);
         }
       }
 
@@ -4837,7 +5045,6 @@ service cloud.firestore {
       const pinConfigured = isDrawPinConfigured(t);
       const pinUnlocked = isDrawPinUnlocked(t);
 
-      // Yönetici yetkisindekiler için bile Oyuncular & Kura sayfası aktif Kura PIN doğrulanmadan açılmaz!
       if (!pinConfigured || !pinUnlocked) {
         container.innerHTML = `
           <div class="bg-slate-900/80 border border-purple-500/40 rounded-2xl p-6 sm:p-10 text-center max-w-lg mx-auto shadow-2xl space-y-4">
@@ -4989,10 +5196,7 @@ service cloud.firestore {
               ${players.length === 0 ? `<div class="text-center py-4 text-slate-500 text-[11px]">Henüz oyuncu eklenmedi.</div>` : players.map((p, i) => `
                 <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs">
                   <span class="font-medium text-slate-200 truncate pr-2"><span class="text-slate-500 mr-1.5 text-[11px]">${i + 1}.</span>${escapeHtml(p.name)}</span>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <button onclick="openEditPlayerNameModal('${p.id}')" class="text-amber-400 hover:text-amber-300 px-1.5 py-0.5 text-xs" title="İsmini Düzenle (Kura PIN)"><i class="fa-solid fa-pen-to-square"></i></button>
-                    <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
-                  </div>
+                  <button onclick="openRemovePlayerModal('${p.id}')" class="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs shrink-0" title="Kaldır"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
               `).join('')}
             </div>
@@ -5389,7 +5593,11 @@ service cloud.firestore {
         if (!existingNames.has(key)) {
           existingNames.add(key);
           const rand = Math.random().toString(36).slice(2, 6);
-          newEntries.push({ id: `p_${Date.now()}_${idx}_${rand}`, name });
+          newEntries.push({
+            id: `p_${Date.now()}_${idx}_${rand}`,
+            name,
+            nameHistory: [{ fromRound: 1, name }]
+          });
         }
       });
 
@@ -5464,7 +5672,10 @@ service cloud.firestore {
       if (!assertAdminAndDrawPinSession()) return;
       const player = (currentTournament.players || []).find(p => p.id === pid);
       if (!player) return;
-// ... existing code ... -->
+      const playerHasMatches = Object.values(tournamentMatches).some(m => m.p1Id === pid || m.p2Id === pid);
+      const noteHtml = playerHasMatches
+        ? `<p class="text-[11px] text-slate-400 mt-1.5">Bu turun maçları devam ederken kaldırılan oyuncuyu daha sonra <b>Kaldırılan Oyuncular</b> bölümünden aynı isimle geri alabilirsiniz; puanı ve maçları korunur.</p>`
+        : '';
       openModal(
         'Emin misin?',
         `<p class="text-xs text-slate-300"><b>${escapeHtml(player.name)}</b> oyuncusunu listeden kaldırmak istediğinize emin misiniz?</p>${noteHtml}`,
@@ -5473,126 +5684,6 @@ service cloud.firestore {
           <button onclick="confirmRemovePlayer('${pid}')" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold">Kaldır</button>
         `
       );
-    };
-
-    // ==========================================
-    // KURA PIN İLE OYUNCU İSMİ DÜZENLEME (AKTİF TUR MAÇLARI + PUAN DURUMU)
-    // ==========================================
-    window.openEditPlayerNameModal = function(pid) {
-      if (!assertAdminSession()) return;
-      const player = (currentTournament?.players || []).find(p => p.id === pid);
-      if (!player) return;
-
-      requireDrawPinVerification(`"${player.name}" oyuncusunun ismini düzenlemek`, () => {
-        if (!assertAdminAndDrawPinSession()) return;
-        const latestPlayer = (currentTournament?.players || []).find(p => p.id === pid);
-        if (!latestPlayer) return;
-
-        const body = `
-          <div class="space-y-3 text-left">
-            <div class="p-2.5 rounded-xl bg-purple-950/35 border border-purple-500/35 text-purple-200 text-xs">
-              <i class="fa-solid fa-pen-to-square text-purple-400 mr-1"></i>
-              Oyuncu ismi güncellendiğinde <b>oyuncu listesinde</b>, <b>aktif turun tüm maçlarında</b> (oynanmış, canlı veya sıradaki) ve <b>puan durumunda</b> otomatik olarak yeni isim görünecektir.
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-400 mb-1">Yeni Oyuncu Adı Soyadı</label>
-              <input id="edit-player-name-input" type="text" maxlength="45" value="${escapeHtml(latestPlayer.name)}" onkeydown="if(event.key==='Enter') submitEditPlayerName('${pid}')" class="w-full bg-slate-950 border border-slate-700 focus:border-purple-500 rounded-xl px-3 py-2 text-sm text-white outline-none" />
-            </div>
-          </div>
-        `;
-        const actions = `
-          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">Vazgeç</button>
-          <button onclick="submitEditPlayerName('${pid}')" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold flex items-center gap-1.5">
-            <i class="fa-solid fa-check"></i> İsmi Güncelle
-          </button>
-        `;
-        openModal('Oyuncu İsmini Düzenle', body, actions);
-        setTimeout(() => {
-          const inp = document.getElementById('edit-player-name-input');
-          if (inp) { inp.focus(); inp.select(); }
-        }, 50);
-      });
-    };
-
-    window.submitEditPlayerName = async function(pid) {
-      if (!assertAdminAndDrawPinSession()) return;
-      const t = currentTournament;
-      const oldPlayer = (t.players || []).find(p => p.id === pid);
-      if (!oldPlayer) {
-        closeModal();
-        return;
-      }
-
-      const inputEl = document.getElementById('edit-player-name-input');
-      const newName = sanitizeTextInput(inputEl ? inputEl.value : '', 45);
-      if (!newName) {
-        showToast('Lütfen geçerli bir oyuncu ismi girin.', 'warning');
-        return;
-      }
-      if (newName === oldPlayer.name) {
-        closeModal();
-        return;
-      }
-
-      const duplicate = (t.players || []).some(
-        p => p.id !== pid && p.name.toLocaleLowerCase('tr-TR') === newName.toLocaleLowerCase('tr-TR')
-      );
-      if (duplicate) {
-        showToast('Bu isimde başka bir oyuncu listede zaten mevcut.', 'warning');
-        return;
-      }
-
-      if (!(await ensureFirebaseAuth())) {
-        showToast('Sunucu oturumu doğrulanamadı. İnternet bağlantınızı kontrol edin.', 'error');
-        return;
-      }
-
-      closeModal();
-
-      const updatedPlayers = (t.players || []).map(p => (p.id === pid ? { ...p, name: newName } : p));
-      const activeRoundNum = (getActiveGroupRound(t) || {}).roundNumber || 1;
-      const maxKoRound = Object.values(tournamentMatches)
-        .filter(m => m.stage === 'knockout' && !m.isThirdPlace)
-        .reduce((mx, m) => Math.max(mx, m.round || 0), -1);
-
-      // Aktif turun maçlarındaki (ve genel maç kayıtlarındaki) isim alanlarını güncelle
-      const matchesToUpdate = Object.values(tournamentMatches).filter(m => {
-        if (m.p1Id !== pid && m.p2Id !== pid) return false;
-        if (m.stage === 'group') {
-          return (m.groupRound || 1) === activeRoundNum;
-        }
-        if (m.stage === 'knockout') {
-          return (m.round || 0) === maxKoRound || m.status !== 'completed';
-        }
-        return true;
-      });
-
-      const tournamentUpdatePayload = {
-        players: updatedPlayers,
-        updatedAt: Date.now()
-      };
-      if (t.championName && t.championName === oldPlayer.name) {
-        tournamentUpdatePayload.championName = newName;
-      }
-
-      try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), tournamentUpdatePayload);
-
-        await Promise.all(matchesToUpdate.map(m => {
-          const patch = { updatedAt: Date.now() };
-          if (m.p1Id === pid) patch.p1Name = newName;
-          if (m.p2Id === pid) patch.p2Name = newName;
-          if (m.replacementNote && oldPlayer.name && m.replacementNote.includes(oldPlayer.name)) {
-            patch.replacementNote = m.replacementNote.replaceAll(oldPlayer.name, newName);
-          }
-          return updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), patch);
-        }));
-
-        showToast(`"${oldPlayer.name}" → "${newName}" olarak güncellendi!`, 'success');
-      } catch (err) {
-        console.error(err);
-        showToast('Oyuncu ismi güncellenirken hata oluştu.', 'error');
-      }
     };
 
     window.confirmRemovePlayer = async function(pid) {
@@ -5608,7 +5699,7 @@ service cloud.firestore {
 
       const existingRemoved = (t.removedPlayers || []).filter(p => p.id !== pid);
       const updatedRemoved = isRoundOngoingForPlayer
-        ? [{ id: player.id, name: player.name, removedAt: Date.now() }, ...existingRemoved]
+        ? [{ id: player.id, name: player.name, nameHistory: player.nameHistory || [{ fromRound: 1, name: player.name }], removedAt: Date.now() }, ...existingRemoved]
         : existingRemoved;
 
       try {
@@ -5648,7 +5739,11 @@ service cloud.firestore {
       const alreadyActive = (t.players || []).some(p => p.id === pid);
       const updatedPlayers = alreadyActive
         ? (t.players || [])
-        : [...(t.players || []), { id: removedPlayer.id, name: removedPlayer.name }];
+        : [...(t.players || []), {
+            id: removedPlayer.id,
+            name: removedPlayer.name,
+            nameHistory: removedPlayer.nameHistory || [{ fromRound: 1, name: removedPlayer.name }]
+          }];
 
       const removedIdSet = new Set(updatedRemoved.map(r => r.id));
 
@@ -5665,10 +5760,12 @@ service cloud.firestore {
         await Promise.all(pausedMatches.map(m => {
           const otherId = m.p1Id === pid ? m.p2Id : m.p1Id;
           if (otherId && removedIdSet.has(otherId)) return Promise.resolve();
+          const rNum = m.stage === 'group' ? (m.groupRound || 1) : Infinity;
+          const resolvedName = resolvePlayerNameForRound({ ...t, players: updatedPlayers, removedPlayers: updatedRemoved }, pid, rNum, removedPlayer.name);
           return setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), {
             ...m,
-            p1Name: m.p1Id === pid ? removedPlayer.name : m.p1Name,
-            p2Name: m.p2Id === pid ? removedPlayer.name : m.p2Name,
+            p1Name: m.p1Id === pid ? resolvedName : m.p1Name,
+            p2Name: m.p2Id === pid ? resolvedName : m.p2Name,
             status: 'pending',
             updatedAt: Date.now()
           });
@@ -5859,8 +5956,8 @@ service cloud.firestore {
 
         let mCounter = 1;
         edges.forEach(([uIdx, vIdx]) => {
-          const p1 = (t.players || []).find(x => x.id === pIds[uIdx]);
-          const p2 = (t.players || []).find(x => x.id === pIds[vIdx]);
+          const p1Name = resolvePlayerNameForRound(t, pIds[uIdx], cfg.roundNumber, pIds[uIdx]);
+          const p2Name = resolvePlayerNameForRound(t, pIds[vIdx], cfg.roundNumber, pIds[vIdx]);
           const mid = `m_${g.id}_${mCounter++}`;
           newMatches.push({
             id: mid,
@@ -5868,8 +5965,8 @@ service cloud.firestore {
             stage: 'group',
             groupRound: cfg.roundNumber,
             groupId: g.id,
-            p1Id: p1.id, p2Id: p2.id,
-            p1Name: p1.name, p2Name: p2.name,
+            p1Id: pIds[uIdx], p2Id: pIds[vIdx],
+            p1Name, p2Name,
             status: 'pending',
             tableNumber: '',
             tableNo: '',
@@ -6331,7 +6428,12 @@ service cloud.firestore {
     async function finalizeDraw() {
       if (!assertAdminAndDrawPinSession()) return;
       const t = currentTournament;
-      const shuffledPlayers = shuffleArray(t.players || []);
+      const resetPlayers = (t.players || []).map(p => ({
+        id: p.id,
+        name: p.name,
+        nameHistory: [{ fromRound: 1, name: p.name }]
+      }));
+      const shuffledPlayers = shuffleArray(resetPlayers);
       if (shuffledPlayers.length < 2) {
         closeModal();
         showToast('Kura için en az 2 oyuncu gereklidir.', 'warning');
@@ -6347,6 +6449,7 @@ service cloud.firestore {
             setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), m)
           ));
           await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), {
+            players: resetPlayers,
             groups: [],
             groupRounds: [],
             activeGroupRound: 0,
@@ -6394,8 +6497,8 @@ service cloud.firestore {
 
           let mCounter = 1;
           edges.forEach(([uIdx, vIdx]) => {
-            const p1 = (t.players || []).find(x => x.id === pIds[uIdx]);
-            const p2 = (t.players || []).find(x => x.id === pIds[vIdx]);
+            const p1 = resetPlayers.find(x => x.id === pIds[uIdx]);
+            const p2 = resetPlayers.find(x => x.id === pIds[vIdx]);
             if (!p1 || !p2) return;
             const mid = `m_${g.id}_${mCounter++}`;
             newMatches.push({
@@ -6439,6 +6542,7 @@ service cloud.firestore {
         };
 
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', t.id), {
+          players: resetPlayers,
           groups,
           groupRounds: [round1Obj],
           activeGroupRound: 1,
@@ -6609,7 +6713,10 @@ service cloud.firestore {
       const groups = activeRound.groups || [];
       const byGroup = groups.map(g => {
         const gAdvance = getGroupAdvanceCount(g, activeRound, t);
-        return calculateGroupStandings(g).filter(r => !r.noShow).slice(0, gAdvance);
+        return calculateGroupStandings(g, activeRound.roundNumber).filter(r => !r.noShow).slice(0, gAdvance).map(r => ({
+          ...r,
+          name: resolvePlayerNameForRound(t, r.id, Infinity, r.name)
+        }));
       });
 
       let qualifiers = [];
@@ -6759,7 +6866,7 @@ service cloud.firestore {
 
       const qualifiers = curMatches.map(m => ({
         id: m.winnerId,
-        name: m.winnerId === m.p1Id ? m.p1Name : m.p2Name
+        name: resolvePlayerName(currentTournament, m.winnerId, m.winnerId === m.p1Id ? m.p1Name : m.p2Name)
       }));
       const nextRoundTitle = nextMatches[0]?.roundName || 'Sonraki Tur';
 
@@ -6789,7 +6896,7 @@ service cloud.firestore {
       const nextMatches = mainKo.filter(m => (m.round || 0) === completedRoundIndex + 1).sort((a, b) => (a.matchIndex || 0) - (b.matchIndex || 0));
       const qualifiers = curMatches.map(m => ({
         id: m.winnerId,
-        name: m.winnerId === m.p1Id ? m.p1Name : m.p2Name
+        name: resolvePlayerName(currentTournament, m.winnerId, m.winnerId === m.p1Id ? m.p1Name : m.p2Name)
       }));
       const nextRoundTitle = nextMatches[0]?.roundName || 'Sonraki Tur';
 
@@ -6944,6 +7051,7 @@ service cloud.firestore {
       const absentPlayer = (currentTournament.players || []).find(p => p.id === absentPlayerId);
       if (!found || !absentPlayer) return;
       const { group, round } = found;
+      const absentRoundName = resolvePlayerNameForRound(currentTournament, absentPlayerId, round.roundNumber, absentPlayer.name);
 
       const groupMatches = Object.values(tournamentMatches).filter(m => m.stage === 'group' && m.groupId === groupId && !m.isBye);
       const toCancel = groupMatches.filter(m => (m.status === 'pending' || m.status === 'live') && (m.p1Id === absentPlayerId || m.p2Id === absentPlayerId));
@@ -6976,26 +7084,26 @@ service cloud.firestore {
         groupId,
         roundNumber: round.roundNumber,
         absentPlayerId,
-        absentPlayerName: absentPlayer.name,
+        absentPlayerName: absentRoundName,
         toCancel,
         pairs,
         leftovers,
         prevWaitingIds: Array.from(prevWaitingSet)
       };
 
-      const getName = (id) => (currentTournament.players || []).find(p => p.id === id)?.name || id;
+      const getName = (id) => resolvePlayerNameForRound(currentTournament, id, round.roundNumber, id);
 
       const body = `
         <div class="space-y-4 text-left max-h-[65vh] overflow-y-auto pr-1">
           <p class="text-xs text-slate-300">
-            <b class="text-red-400">${escapeHtml(absentPlayer.name)}</b> gelmedi olarak işaretlenecek. Aşağıdaki değişiklikler onayınızla uygulanacaktır:
+            <b class="text-red-400">${escapeHtml(absentRoundName)}</b> gelmedi olarak işaretlenecek. Aşağıdaki değişiklikler onayınızla uygulanacaktır:
           </p>
 
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
             <div class="text-[11px] font-bold uppercase text-red-400">İptal Edilecek Maçlar (${toCancel.length})</div>
             ${toCancel.length === 0 ? `<div class="text-xs text-slate-500">İptal edilecek bekleyen maç yok.</div>` : toCancel.map(m => `
               <div class="text-xs text-slate-300 flex items-center justify-between">
-                <span>${escapeHtml(m.p1Name)} vs ${escapeHtml(m.p2Name)}</span>
+                <span>${escapeHtml(resolveMatchPlayerName(currentTournament, m, 'p1'))} vs ${escapeHtml(resolveMatchPlayerName(currentTournament, m, 'p2'))}</span>
                 <span class="text-[10px] text-red-400 font-bold">İptal</span>
               </div>
             `).join('')}
@@ -7033,7 +7141,7 @@ service cloud.firestore {
       if (!pendingNoShowPlan || !currentTournament) return;
       const { groupId, roundNumber, absentPlayerId, absentPlayerName, toCancel, pairs, leftovers, prevWaitingIds } = pendingNoShowPlan;
       const t = currentTournament;
-      const getName = (id) => (t.players || []).find(p => p.id === id)?.name || id;
+      const getName = (id) => resolvePlayerNameForRound(t, id, roundNumber, id);
       closeModal();
 
       const now = Date.now();
@@ -7132,7 +7240,6 @@ service cloud.firestore {
       const cancelledByLogIds = new Set(log ? (log.cancelledMatchIds || []) : []);
       const repByLogIds = new Set(log ? (log.replacementMatchIds || []) : []);
 
-      // 1) Gelmedi nedeniyle iptal edilmiş orijinal maçları bul (rakibi hala gelmedi değilse geri açılır)
       const restorableMatches = groupMatches.filter(m => {
         if (m.status !== 'cancelled') return false;
         const isPlayersMatch =
@@ -7144,7 +7251,6 @@ service cloud.firestore {
         return true;
       });
 
-      // Orijinal maçı geri yüklenecek rakiplerin ID'leri
       const restoredOpponentIds = new Set();
       restorableMatches.forEach(m => {
         if (m.p1Id && m.p1Id !== playerId) restoredOpponentIds.add(m.p1Id);
@@ -7172,7 +7278,6 @@ service cloud.firestore {
         m => (m.status === 'live' || m.status === 'completed') && matchesThisAbsentEvent(m)
       );
 
-      // Silinen telafi maçındaki diğer oyuncu, başka bir "gelmedi" oyuncunun rakibiyse tekrar beklemeye alınır
       const reWaitingIds = new Set();
       removableReplacements.forEach(m => {
         [m.p1Id, m.p2Id].forEach(pid => {
@@ -7211,25 +7316,26 @@ service cloud.firestore {
       const found = findGroupWithRound(currentTournament, groupId);
       const player = (currentTournament.players || []).find(p => p.id === playerId);
       if (!found || !player) return;
-      const { group } = found;
+      const { group, round } = found;
+      const playerRoundName = resolvePlayerNameForRound(currentTournament, playerId, round.roundNumber, player.name);
 
       const {
         restorableMatches,
         removableReplacements,
         playedReplacements
-      } = analyzeUndoNoShowPlan(group, player);
+      } = analyzeUndoNoShowPlan(group, { ...player, name: playerRoundName });
 
       const body = `
         <div class="space-y-3 text-left max-h-[65vh] overflow-y-auto pr-1">
           <p class="text-xs text-slate-300">
-            <b class="text-emerald-400">${escapeHtml(player.name)}</b> üzerindeki <b>Gelmedi</b> kaydı kaldırılacak ve eşleşmeleri kaldığı yerden devam ettirilecektir:
+            <b class="text-emerald-400">${escapeHtml(playerRoundName)}</b> üzerindeki <b>Gelmedi</b> kaydı kaldırılacak ve eşleşmeleri kaldığı yerden devam ettirilecektir:
           </p>
 
           <div class="bg-emerald-950/25 border border-emerald-500/35 rounded-xl p-3 space-y-1.5">
             <div class="text-[11px] font-bold uppercase text-emerald-400">Yeniden Aktif Edilecek Maçlar (${restorableMatches.length})</div>
             ${restorableMatches.length === 0 ? `<div class="text-xs text-slate-400">Geri yüklenecek iptal maç bulunmuyor.</div>` : restorableMatches.map(m => `
               <div class="text-xs text-white font-semibold flex items-center justify-between">
-                <span>${escapeHtml(resolvePlayerName(currentTournament, m.p1Id, m.p1Name))} vs ${escapeHtml(resolvePlayerName(currentTournament, m.p2Id, m.p2Name))}</span>
+                <span>${escapeHtml(resolveMatchPlayerName(currentTournament, m, 'p1'))} vs ${escapeHtml(resolveMatchPlayerName(currentTournament, m, 'p2'))}</span>
                 <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-bold">Sıradaki Maç</span>
               </div>
             `).join('')}
@@ -7240,7 +7346,7 @@ service cloud.firestore {
               <div class="text-[11px] font-bold uppercase text-amber-400">Silinecek Telafi Maçları (${removableReplacements.length})</div>
               ${removableReplacements.map(m => `
                 <div class="text-xs text-slate-300 flex items-center justify-between">
-                  <span>${escapeHtml(resolvePlayerName(currentTournament, m.p1Id, m.p1Name))} vs ${escapeHtml(resolvePlayerName(currentTournament, m.p2Id, m.p2Name))}</span>
+                  <span>${escapeHtml(resolveMatchPlayerName(currentTournament, m, 'p1'))} vs ${escapeHtml(resolveMatchPlayerName(currentTournament, m, 'p2'))}</span>
                   <span class="text-[10px] text-red-400 font-bold">Silinecek</span>
                 </div>
               `).join('')}
@@ -7268,8 +7374,9 @@ service cloud.firestore {
       const found = findGroupWithRound(currentTournament, groupId);
       const player = (currentTournament.players || []).find(p => p.id === playerId);
       if (!found || !player) return;
-      const { group } = found;
+      const { group, round } = found;
       const t = currentTournament;
+      const playerRoundName = resolvePlayerNameForRound(t, playerId, round.roundNumber, player.name);
       closeModal();
 
       const {
@@ -7277,7 +7384,7 @@ service cloud.firestore {
         restorableMatches: matchesToRestore,
         removableReplacements: replacementsToDelete,
         nextWaitingIds
-      } = analyzeUndoNoShowPlan(group, player);
+      } = analyzeUndoNoShowPlan(group, { ...player, name: playerRoundName });
 
       const nextLogs = { ...(group.noShowLogs || {}) };
       delete nextLogs[playerId];
@@ -7293,6 +7400,8 @@ service cloud.firestore {
         await Promise.all(matchesToRestore.map(m =>
           setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${m.id}`), {
             ...m,
+            p1Name: resolveMatchPlayerName(t, m, 'p1'),
+            p2Name: resolveMatchPlayerName(t, m, 'p2'),
             status: 'pending',
             cancelReason: null,
             cancelledByNoShowPlayerId: null,
@@ -7306,8 +7415,8 @@ service cloud.firestore {
 
         showToast(
           replacementsToDelete.length > 0
-            ? `${player.name} için Gelmedi geri alındı ve ${replacementsToDelete.length} telafi maçı silindi!`
-            : `${player.name} için Gelmedi işlemi geri alındı; maçları kaldığı yerden devam ediyor!`,
+            ? `${playerRoundName} için Gelmedi geri alındı ve ${replacementsToDelete.length} telafi maçı silindi!`
+            : `${playerRoundName} için Gelmedi işlemi geri alındı; maçları kaldığı yerden devam ediyor!`,
           'success'
         );
       } catch (err) {
@@ -7321,7 +7430,8 @@ service cloud.firestore {
       const found = findGroupWithRound(currentTournament, groupId);
       const wp = (currentTournament.players || []).find(p => p.id === waitingPlayerId);
       if (!found || !wp) return;
-      const { group } = found;
+      const { group, round } = found;
+      const wpRoundName = resolvePlayerNameForRound(currentTournament, waitingPlayerId, round.roundNumber, wp.name);
 
       const noShowSet = new Set(group.noShowPlayerIds || []);
       const playedOrScheduled = new Set([waitingPlayerId]);
@@ -7334,7 +7444,14 @@ service cloud.firestore {
 
       const legalOpponents = (group.playerIds || [])
         .filter(pid => !playedOrScheduled.has(pid) && !noShowSet.has(pid))
-        .map(pid => (currentTournament.players || []).find(p => p.id === pid))
+        .map(pid => {
+          const pObj = (currentTournament.players || []).find(p => p.id === pid);
+          if (!pObj) return null;
+          return {
+            id: pObj.id,
+            name: resolvePlayerNameForRound(currentTournament, pObj.id, round.roundNumber, pObj.name)
+          };
+        })
         .filter(Boolean);
 
       if (legalOpponents.length === 0) {
@@ -7344,7 +7461,7 @@ service cloud.firestore {
 
       const body = `
         <div class="space-y-3 text-left">
-          <p class="text-xs text-slate-300"><b>${escapeHtml(wp.name)}</b> için daha önce oynamadığı bir rakip seçin (tekrar eşleşme engellenmiştir):</p>
+          <p class="text-xs text-slate-300"><b>${escapeHtml(wpRoundName)}</b> için daha önce oynamadığı bir rakip seçin (tekrar eşleşme engellenmiştir):</p>
           <select id="manual-opp-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
             ${legalOpponents.map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('')}
           </select>
@@ -7363,7 +7480,7 @@ service cloud.firestore {
       const t = currentTournament;
       const found = findGroupWithRound(t, groupId);
       const roundNumber = found ? found.round.roundNumber : 1;
-      const getName = (id) => (t.players || []).find(p => p.id === id)?.name || id;
+      const getName = (id) => resolvePlayerNameForRound(t, id, roundNumber, id);
       closeModal();
 
       try {
@@ -7390,10 +7507,12 @@ service cloud.firestore {
 
     window.confirmForfeitWin = function(groupId, waitingPlayerId) {
       if (!assertRefereeOrAdminSession()) return;
-      const wp = (currentTournament.players || []).find(p => p.id === waitingPlayerId);
+      const found = findGroupWithRound(currentTournament, groupId);
+      const roundNumber = found ? found.round.roundNumber : 1;
+      const wpName = resolvePlayerNameForRound(currentTournament, waitingPlayerId, roundNumber, '');
       openModal(
         'Hükmen Galibiyet Ver',
-        `<b>${escapeHtml(wp ? wp.name : '')}</b> oyuncusuna eksik maçı için hükmen galibiyet (2 Puan, ${currentTournament.settings?.setsToWin || 2}-0 set) verilsin mi?`,
+        `<b>${escapeHtml(wpName)}</b> oyuncusuna eksik maçı için hükmen galibiyet (2 Puan, ${currentTournament.settings?.setsToWin || 2}-0 set) verilsin mi?`,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-bold">İptal</button>
           <button onclick="awardForfeitWin('${groupId}', '${waitingPlayerId}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Onayla</button>
@@ -7406,14 +7525,14 @@ service cloud.firestore {
       const t = currentTournament;
       const found = findGroupWithRound(t, groupId);
       const roundNumber = found ? found.round.roundNumber : 1;
-      const wp = (t.players || []).find(p => p.id === waitingPlayerId);
+      const wpName = resolvePlayerNameForRound(t, waitingPlayerId, roundNumber, waitingPlayerId);
       closeModal();
       try {
         const mid = `m_${groupId}_ff_${Date.now()}`;
         await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${t.id}_${mid}`), {
           id: mid, tournamentId: t.id, stage: 'group', groupRound: roundNumber, groupId,
           p1Id: waitingPlayerId, p2Id: null,
-          p1Name: wp ? wp.name : waitingPlayerId, p2Name: 'Hükmen (Rakip Yok)',
+          p1Name: wpName, p2Name: 'Hükmen (Rakip Yok)',
           status: 'completed', isForfeit: true,
           p1Sets: t.settings.setsToWin || 2, p2Sets: 0,
           setHistory: [], winnerId: waitingPlayerId, isBye: false,
@@ -7528,12 +7647,15 @@ service cloud.firestore {
       if (refDisplay) titleParts.push(`Hakem: ${refDisplay}`);
       titleParts.push(m.stage === 'group' ? 'Grup Maçı' : (m.roundName || 'Eleme'));
 
+      const p1Resolved = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Resolved = resolveMatchPlayerName(currentTournament, m, 'p2');
+
       sbState = {
         mode: 'tournament',
         matchId: m.id,
         title: titleParts.join(' • '),
         p1Id: m.p1Id, p2Id: m.p2Id,
-        p1Name: m.p1Name, p2Name: m.p2Name,
+        p1Name: p1Resolved, p2Name: p2Resolved,
         setsToWin: m.setsToWin || 2,
         pointsToWin: m.pointsToWin || 11,
         p1Sets: m.p1Sets || 0,
@@ -7837,14 +7959,18 @@ service cloud.firestore {
       }
 
       const m = tournamentMatches[sbState.matchId];
+      const p1Resolved = resolveMatchPlayerName(currentTournament, m, 'p1');
+      const p2Resolved = resolveMatchPlayerName(currentTournament, m, 'p2');
       const p1Won = sbState.p1Sets > sbState.p2Sets;
       const winnerId = p1Won ? m.p1Id : m.p2Id;
-      const winnerName = p1Won ? m.p1Name : m.p2Name;
+      const winnerName = p1Won ? p1Resolved : p2Resolved;
       const loserId = p1Won ? m.p2Id : m.p1Id;
-      const loserName = p1Won ? m.p2Name : m.p1Name;
+      const loserName = p1Won ? p2Resolved : p1Resolved;
 
       const updatedMatch = {
         ...m,
+        p1Name: p1Resolved,
+        p2Name: p2Resolved,
         status: 'completed',
         refRequest: null,
         approvedRefSessionId: null,
@@ -7872,8 +7998,9 @@ service cloud.firestore {
 
           if (nextMatch && shouldAutoAdvance) {
             const updatedNext = { ...nextMatch };
-            if (m.nextMatchSlot === 'p1') { updatedNext.p1Id = winnerId; updatedNext.p1Name = winnerName; }
-            else { updatedNext.p2Id = winnerId; updatedNext.p2Name = winnerName; }
+            const koWinnerName = resolvePlayerName(currentTournament, winnerId, winnerName);
+            if (m.nextMatchSlot === 'p1') { updatedNext.p1Id = winnerId; updatedNext.p1Name = koWinnerName; }
+            else { updatedNext.p2Id = winnerId; updatedNext.p2Name = koWinnerName; }
             await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${m.nextMatchId}`), updatedNext);
           }
         }
@@ -7882,8 +8009,9 @@ service cloud.firestore {
           const thirdMatch = tournamentMatches[m.loserNextMatchId];
           if (thirdMatch) {
             const updatedThird = { ...thirdMatch };
-            if (m.loserNextMatchSlot === 'p1') { updatedThird.p1Id = loserId; updatedThird.p1Name = loserName; }
-            else { updatedThird.p2Id = loserId; updatedThird.p2Name = loserName; }
+            const koLoserName = resolvePlayerName(currentTournament, loserId, loserName);
+            if (m.loserNextMatchSlot === 'p1') { updatedThird.p1Id = loserId; updatedThird.p1Name = koLoserName; }
+            else { updatedThird.p2Id = loserId; updatedThird.p2Name = koLoserName; }
             await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', `${currentTournament.id}_${m.loserNextMatchId}`), updatedThird);
           }
         }
@@ -7893,7 +8021,7 @@ service cloud.firestore {
           const finalM = allKo.find(x => !x.isThirdPlace && !x.nextMatchId);
           const thirdM = allKo.find(x => x.isThirdPlace);
           if (finalM && finalM.status === 'completed' && (!thirdM || thirdM.status === 'completed')) {
-            const champName = finalM.winnerId === finalM.p1Id ? finalM.p1Name : finalM.p2Name;
+            const champName = resolvePlayerName(currentTournament, finalM.winnerId, finalM.winnerId === finalM.p1Id ? finalM.p1Name : finalM.p2Name);
             await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', currentTournament.id), {
               status: 'completed',
               championName: champName || '',
@@ -7974,7 +8102,6 @@ service cloud.firestore {
       window.addEventListener('popstate', () => {
         if (allowAppExit) return;
 
-        // 1. En üstte açık bir modal varsa sadece onu kapat (1 adım geri)
         const modalOverlay = document.getElementById('modal-overlay');
         if (modalOverlay && !modalOverlay.classList.contains('hidden')) {
           closeModal();
@@ -7982,7 +8109,6 @@ service cloud.firestore {
           return;
         }
 
-        // 2. Tam ekran skor tabelası açıksa skor tabelası çıkış onayını aç (1 adım geri)
         const sbView = document.getElementById('view-scoreboard');
         if (sbView && !sbView.classList.contains('hidden')) {
           confirmCloseScoreboard();
@@ -7990,7 +8116,6 @@ service cloud.firestore {
           return;
         }
 
-        // 3. Turnuva ekranındaysa (hangi sekmede olursa olsun) doğrudan MasTe Turnuva ana sayfasına dön
         const tourneyView = document.getElementById('view-tournament');
         if (tourneyView && !tourneyView.classList.contains('hidden')) {
           tabNavigationHistory = [];
@@ -7999,7 +8124,6 @@ service cloud.firestore {
           return;
         }
 
-        // 4. Ana sayfadayken çıkış onayı sor ("Evet" ve "Vazgeç")
         pushAppHistoryGuard();
         openModal(
           'Uygulamadan Çık',
