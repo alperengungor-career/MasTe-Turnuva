@@ -361,7 +361,7 @@
     </header>
 
     <!-- Sekme İçerikleri -->
-    <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6">
+    <main class="flex-1 max-w-6xl w-full mx-auto p-2.5 sm:p-6">
       <div id="tab-content-matches" class="tab-content hidden space-y-4"></div>
       <div id="tab-content-groups" class="tab-content hidden space-y-4"></div>
       <div id="tab-content-bracket" class="tab-content hidden space-y-4"></div>
@@ -412,19 +412,19 @@
     <!-- Ana Dokunmatik Skor Alanı (Sol Mavi / Sağ Kırmızı) -->
     <div id="sb-panels-grid" class="flex-1 grid grid-cols-2 gap-2 sm:gap-4 p-2 sm:p-4 min-h-0 overflow-hidden">
       <!-- SOL PANEL -->
-      <div id="sb-left-panel" onclick="sbAddPoint('left')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0">
+      <div id="sb-left-panel" onclick="sbAddPoint('left')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0">
         <div class="w-full text-center z-10 shrink-0">
-          <div class="sb-serve-slot h-7 flex items-center justify-center mb-1">
-            <span id="sb-left-serve" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow">
+          <div class="sb-serve-slot min-h-[1.75rem] flex items-center justify-center mb-1">
+            <span id="sb-left-serve" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow whitespace-nowrap">
               <i class="fa-solid fa-circle text-[7px]"></i> <span id="sb-left-serve-text">SERVİS</span>
             </span>
-            <span id="sb-left-receive" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-blue-100 border border-white/25 text-[11px] sm:text-xs font-bold tracking-wide">
+            <span id="sb-left-receive" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-blue-100 border border-white/25 text-[11px] sm:text-xs font-bold tracking-wide whitespace-nowrap">
               <span id="sb-left-receive-text">Karşılayan</span>
             </span>
           </div>
-          <h2 id="sb-left-name" class="sb-player-title text-lg sm:text-2xl md:text-3xl font-black text-white truncate px-1">Oyuncu 1</h2>
+          <h2 id="sb-left-name" class="sb-player-title text-base sm:text-2xl md:text-3xl font-black text-white leading-tight break-words px-0.5">Oyuncu 1</h2>
           <!-- Çiftler Takım Arkadaşları Yan Yana Pozisyon Kartları -->
-          <div id="sb-left-doubles-box" class="hidden mt-1.5 grid grid-cols-2 gap-1.5 max-w-xs mx-auto"></div>
+          <div id="sb-left-doubles-box" class="hidden mt-1.5 grid grid-cols-2 gap-1 sm:gap-1.5 max-w-xs mx-auto"></div>
         </div>
 
         <div class="flex-1 min-h-0 flex items-center justify-center z-10 overflow-hidden">
@@ -444,19 +444,19 @@
       </div>
 
       <!-- SAĞ PANEL -->
-      <div id="sb-right-panel" onclick="sbAddPoint('right')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0">
+      <div id="sb-right-panel" onclick="sbAddPoint('right')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0">
         <div class="w-full text-center z-10 shrink-0">
-          <div class="sb-serve-slot h-7 flex items-center justify-center mb-1">
-            <span id="sb-right-serve" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow">
+          <div class="sb-serve-slot min-h-[1.75rem] flex items-center justify-center mb-1">
+            <span id="sb-right-serve" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow whitespace-nowrap">
               <i class="fa-solid fa-circle text-[7px]"></i> <span id="sb-right-serve-text">SERVİS</span>
             </span>
-            <span id="sb-right-receive" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-red-100 border border-white/25 text-[11px] sm:text-xs font-bold tracking-wide">
+            <span id="sb-right-receive" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-red-100 border border-white/25 text-[11px] sm:text-xs font-bold tracking-wide whitespace-nowrap">
               <span id="sb-right-receive-text">Karşılayan</span>
             </span>
           </div>
-          <h2 id="sb-right-name" class="sb-player-title text-lg sm:text-2xl md:text-3xl font-black text-white truncate px-1">Oyuncu 2</h2>
+          <h2 id="sb-right-name" class="sb-player-title text-base sm:text-2xl md:text-3xl font-black text-white leading-tight break-words px-0.5">Oyuncu 2</h2>
           <!-- Çiftler Takım Arkadaşları Yan Yana Pozisyon Kartları -->
-          <div id="sb-right-doubles-box" class="hidden mt-1.5 grid grid-cols-2 gap-1.5 max-w-xs mx-auto"></div>
+          <div id="sb-right-doubles-box" class="hidden mt-1.5 grid grid-cols-2 gap-1 sm:gap-1.5 max-w-xs mx-auto"></div>
         </div>
 
         <div class="flex-1 min-h-0 flex items-center justify-center z-10 overflow-hidden">
@@ -577,6 +577,17 @@
       if (a) return a;
       if (b) return b;
       return fallback;
+    }
+
+    function isPortraitMobileViewport() {
+      return window.innerHeight > window.innerWidth && window.innerWidth < 768;
+    }
+
+    function extractFirstName(fullName) {
+      const clean = String(fullName || '').trim();
+      if (!clean) return '';
+      const firstToken = clean.split(/\s+/)[0];
+      return firstToken || clean;
     }
 
     // ==========================================
@@ -3330,7 +3341,6 @@ service cloud.firestore {
       };
     }
 
-    // Eleme maçı tamamlandığında kazananı (ve yarı finalde kaybedeni 3.lük maçına) otomatik sonraki tura geçirir
     async function autoAdvanceKnockoutParticipants(matchObj, winnerId, allMatchesSnapshot = tournamentMatches) {
       if (!matchObj || matchObj.stage !== 'knockout' || !currentTournament || !winnerId) return;
       const isPerRoundKo = currentTournament.settings?.knockoutDrawMode === 'per_round';
@@ -3389,7 +3399,6 @@ service cloud.firestore {
       }
     }
 
-    // Eleme usulünde "Gelmedi" (No-Show / Walkover) seçimi modalı (hem Tekler hem Çiftler)
     window.openKnockoutNoShowModal = function(matchId) {
       if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
@@ -5112,6 +5121,20 @@ service cloud.firestore {
       return list;
     }
 
+    function renderStandingsParticipantHtml(rawName, isDoubles, isNoShow) {
+      const strikeCls = isNoShow ? 'line-through text-slate-400' : 'text-white';
+      if (isDoubles) {
+        const [p1, p2] = parseDoublesTeamPlayers(rawName);
+        return `
+          <div class="leading-tight ${strikeCls}">
+            <div class="whitespace-normal break-words">${escapeHtml(p1)}</div>
+            <div class="whitespace-normal break-words text-[9px] sm:text-[11px] opacity-90">&amp; ${escapeHtml(p2)}</div>
+          </div>
+        `;
+      }
+      return `<div class="leading-tight whitespace-normal break-words ${strikeCls}">${escapeHtml(rawName)}</div>`;
+    }
+
     function renderGroupsTab() {
       const container = document.getElementById('tab-content-groups');
       const rounds = getGroupRounds(currentTournament);
@@ -5180,18 +5203,19 @@ service cloud.firestore {
         </div>
       ` : '';
 
-      const colHintHeader = (abbr, desc, extraClass = 'px-0.5 sm:px-1.5 py-2 text-center') =>
+      const colHintHeader = (abbr, desc, extraClass = 'px-[2px] sm:px-1 py-1.5 sm:py-2 text-center') =>
         `<th onclick="showColHint(this, '${abbr}', '${desc}', event)" title="${desc}" class="${extraClass} cursor-pointer hover:text-blue-400 transition-colors select-none whitespace-nowrap">${abbr}</th>`;
 
       container.innerHTML = `
         ${roundTabsHtml}
         ${scoringRuleBannerHtml}
         ${groupActionBannerHtml}
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
           ${(selectedRound.groups || []).map(g => {
             const standings = calculateGroupStandings(g, selectedRound.roundNumber);
             const gAdvance = getGroupAdvanceCount(g, selectedRound, currentTournament);
-            const canEditGroupQuota = currentRole === 'admin' && isSelectedRoundActive && (selectedRound.groups || []).length > 1;
+            const showAdminCol = currentRole === 'admin' && isSelectedRoundActive;
+            const canEditGroupQuota = showAdminCol && (selectedRound.groups || []).length > 1;
             return `
               <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
                 <div class="bg-slate-800/80 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-700/80 flex items-center justify-between gap-2">
@@ -5208,12 +5232,12 @@ service cloud.firestore {
                     ` : ''}
                   </div>
                 </div>
-                <div class="w-full overflow-hidden">
-                  <table class="w-full text-left border-collapse table-auto">
+                <div class="w-full overflow-x-auto no-scrollbar">
+                  <table class="w-full text-left border-collapse">
                     <thead>
-                      <tr class="border-b border-slate-800 text-[8.5px] sm:text-[10px] font-extrabold text-slate-400 bg-slate-950/60">
-                        <th class="pl-1.5 sm:pl-2 pr-0.5 py-2 w-4">#</th>
-                        <th class="px-1 py-2">${lbl.singular}</th>
+                      <tr class="border-b border-slate-800 text-[8px] sm:text-[10px] font-extrabold text-slate-400 bg-slate-950/60">
+                        <th class="pl-1 sm:pl-2 pr-0.5 py-1.5 sm:py-2 w-3.5 text-center">#</th>
+                        <th class="px-0.5 sm:px-1 py-1.5 sm:py-2">${lbl.singular}</th>
                         ${colHintHeader('O', 'Oynanan Maç')}
                         ${colHintHeader('G', 'Galibiyet')}
                         ${colHintHeader('M', 'Mağlubiyet')}
@@ -5221,35 +5245,35 @@ service cloud.firestore {
                         ${colHintHeader('Sayı', 'Alınan Sayı - Verilen Sayı')}
                         ${colHintHeader('Set Av.', 'Set Averajı')}
                         ${colHintHeader('Sayı Av.', 'Sayı Averajı')}
-                        ${colHintHeader('Puan', 'Toplam Puan (Galibiyet: 2 Puan, Mağlubiyet: 1 Puan)', 'pl-0.5 sm:pl-1 pr-1.5 sm:pr-2 py-2 text-center text-white')}
-                        ${currentRole === 'admin' && isSelectedRoundActive ? '<th class="pl-0.5 pr-1.5 sm:pr-2 py-2 text-right whitespace-nowrap">İşlem</th>' : ''}
+                        ${colHintHeader('Puan', 'Toplam Puan (Galibiyet: 2 Puan, Mağlubiyet: 1 Puan)', `pl-0.5 sm:pl-1 ${showAdminCol ? 'pr-0.5 sm:pr-1' : 'pr-1.5 sm:pr-2'} py-1.5 sm:py-2 text-center text-white`)}
+                        ${showAdminCol ? '<th class="pl-0.5 pr-1 sm:pr-2 py-1.5 sm:py-2 text-right whitespace-nowrap">İşlem</th>' : ''}
                       </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-800/70 text-[10px] sm:text-xs">
+                    <tbody class="divide-y divide-slate-800/70 text-[9px] sm:text-xs">
                       ${standings.map((row, idx) => {
                         const isQualifying = !row.noShow && idx < gAdvance;
                         const setAv = row.setsWon - row.setsLost;
                         const ptAv = row.ptsWon - row.ptsLost;
                         return `
                           <tr class="${row.noShow ? 'bg-red-950/20 opacity-75' : isQualifying ? 'bg-emerald-950/20' : ''}">
-                            <td class="pl-1.5 sm:pl-2 pr-0.5 py-2 font-bold ${row.noShow ? 'text-red-400' : isQualifying ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
-                            <td class="px-1 py-2 font-bold text-white max-w-[74px] sm:max-w-[165px] truncate">
-                              <span class="${row.noShow ? 'line-through text-slate-400' : ''}" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</span>
-                              ${row.noShow ? `<span class="ml-1 text-[8px] bg-red-500/20 text-red-400 px-1 py-0.5 rounded font-bold">${lbl.noShowLabel}</span>` : ''}
+                            <td class="pl-1 sm:pl-2 pr-0.5 py-1.5 sm:py-2 text-center font-bold ${row.noShow ? 'text-red-400' : isQualifying ? 'text-emerald-400' : 'text-slate-500'}">${idx + 1}</td>
+                            <td class="px-0.5 sm:px-1 py-1.5 sm:py-2 font-bold min-w-[66px] sm:min-w-[115px]">
+                              ${renderStandingsParticipantHtml(row.name, lbl.isDoubles, row.noShow)}
+                              ${row.noShow ? `<span class="inline-block mt-0.5 text-[7.5px] bg-red-500/20 text-red-400 px-1 py-0 rounded font-bold">${lbl.noShowLabel}</span>` : ''}
                             </td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center text-slate-300 tabular-nums">${row.played}</td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center text-emerald-400 font-semibold tabular-nums">${row.won}</td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center text-red-400 tabular-nums">${row.lost}</td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center font-mono text-slate-200 tabular-nums whitespace-nowrap">${row.setsWon}-${row.setsLost}</td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center font-mono text-slate-200 tabular-nums whitespace-nowrap">${row.ptsWon}-${row.ptsLost}</td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center font-mono text-slate-300 tabular-nums">${setAv > 0 ? '+' + setAv : setAv}</td>
-                            <td class="px-0.5 sm:px-1.5 py-2 text-center font-mono text-slate-300 tabular-nums">${ptAv > 0 ? '+' + ptAv : ptAv}</td>
-                            <td class="pl-0.5 sm:pl-1 pr-1.5 sm:pr-2 py-2 text-center font-black text-white text-xs sm:text-sm tabular-nums">${row.points}</td>
-                            ${currentRole === 'admin' && isSelectedRoundActive ? `
-                              <td class="pl-0.5 pr-1.5 sm:pr-2 py-2 text-right whitespace-nowrap">
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center text-slate-300 tabular-nums">${row.played}</td>
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center text-emerald-400 font-semibold tabular-nums">${row.won}</td>
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center text-red-400 tabular-nums">${row.lost}</td>
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center font-mono text-slate-200 tabular-nums whitespace-nowrap">${row.setsWon}-${row.setsLost}</td>
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center font-mono text-slate-200 tabular-nums whitespace-nowrap">${row.ptsWon}-${row.ptsLost}</td>
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center font-mono text-slate-300 tabular-nums whitespace-nowrap">${setAv > 0 ? '+' + setAv : setAv}</td>
+                            <td class="px-[2px] sm:px-1 py-1.5 sm:py-2 text-center font-mono text-slate-300 tabular-nums whitespace-nowrap">${ptAv > 0 ? '+' + ptAv : ptAv}</td>
+                            <td class="pl-0.5 sm:pl-1 ${showAdminCol ? 'pr-0.5 sm:pr-1' : 'pr-1.5 sm:pr-2'} py-1.5 sm:py-2 text-center font-black text-white text-[11px] sm:text-sm tabular-nums">${row.points}</td>
+                            ${showAdminCol ? `
+                              <td class="pl-0.5 pr-1 sm:pr-2 py-1.5 sm:py-2 text-right whitespace-nowrap">
                                 ${row.noShow
-                                  ? `<button onclick="undoPlayerNoShow('${g.id}', '${row.id}')" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 text-[9px] font-bold">Geri Al</button>`
-                                  : `<button onclick="confirmPlayerNoShow('${g.id}', '${row.id}')" class="px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/30 text-red-400 text-[9px] font-bold">${lbl.noShowLabel}</button>`
+                                  ? `<button onclick="undoPlayerNoShow('${g.id}', '${row.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 text-[8px] sm:text-[9px] font-bold">Geri Al</button>`
+                                  : `<button onclick="confirmPlayerNoShow('${g.id}', '${row.id}')" class="px-1 sm:px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/30 text-red-400 text-[8px] sm:text-[9px] font-bold">${lbl.noShowLabel}</button>`
                                 }
                               </td>
                             ` : ''}
@@ -5836,24 +5860,20 @@ service cloud.firestore {
         return paired;
       }
 
-      const maxRank = byGroup.reduce((mx, arr) => Math.max(mx, arr.length), 0);
       const numPairs = Math.floor(numGroups / 2);
       const ordered = [];
 
-      // Grupları karşılıklı çiftler halinde eşleştir (Örn: A-B, C-D veya A-D, B-C)
       for (let p = 0; p < numPairs; p++) {
         const g1 = byGroup[p] || [];
         const g2 = byGroup[numGroups - 1 - p] || [];
         const pairMax = Math.max(g1.length, g2.length);
         for (let r = 0; r < pairMax; r++) {
           const oppR = pairMax - 1 - r;
-          // 1. ile 4., 2. ile 3. çapraz eşleşmesi
           if (g1[r]) ordered.push(g1[r]);
           if (g2[oppR]) ordered.push(g2[oppR]);
         }
       }
 
-      // Tek sayıda grup varsa ortadaki grubun çıkanlarını da sıraya ekle
       if (numGroups % 2 === 1) {
         const midG = byGroup[numPairs] || [];
         for (let r = 0; r < midG.length; r++) {
@@ -5929,7 +5949,6 @@ service cloud.firestore {
 
       const slots = new Array(bracketSize).fill(null);
       const firstRoundMatchCount = bracketSize / 2;
-      // İlk turda üstten alta doğru verilen eşleşme sırasını koru (1-4, 2-3 vb.)
       let idxCursor = 0;
       for (let mIdx = 0; mIdx < firstRoundMatchCount; mIdx++) {
         if (idxCursor < n) slots[mIdx * 2] = playersList[idxCursor++];
@@ -6037,7 +6056,6 @@ service cloud.firestore {
           m.status = 'completed';
           m.isBye = true;
           m.winnerId = winner.id;
-          // BAY geçen katılımcı sabit ağaçta doğrudan bir sonraki tur slotuna yerleştirilir
           const round2Count = matchesByRound[2] ? matchesByRound[2].length : 0;
           const usesRoundDraw = drawMode === 'per_round' && round2Count > 1;
           if (!usesRoundDraw && m.nextMatchId && matchesByRound[2]) {
@@ -8257,7 +8275,6 @@ service cloud.firestore {
         return;
       }
 
-      // 2. veya sonraki bir tur için yeniden kura
       const prevRound = rounds.find(r => r.roundNumber === targetRoundNum - 1);
       if (!prevRound) {
         showToast('Önceki tur bilgisi bulunamadı.', 'error');
@@ -8659,6 +8676,12 @@ service cloud.firestore {
       renderScoreboard();
     }
 
+    window.addEventListener('resize', () => {
+      if (sbState && !document.getElementById('view-scoreboard').classList.contains('hidden')) {
+        renderScoreboard();
+      }
+    });
+
     window.sbToggleFullscreen = function() {
       const el = document.getElementById('view-scoreboard');
       if (!document.fullscreenElement) {
@@ -8729,7 +8752,6 @@ service cloud.firestore {
         { serverTeam: setSecondTeam, serverIdx: 1 - effRcvIdx, receiverTeam: setFirstTeam, receiverIdx: effSrvIdx }
       ];
 
-      // Tiebreak / final setinde 5. sayıya ulaşınca sıra değişimi yapılmaz, kaldığı yerden devam eder
       const stepIndex = ((turnsInSet) % 4 + 4) % 4;
       const activeStep = cycle[stepIndex];
 
@@ -8793,6 +8815,8 @@ service cloud.firestore {
       if (!sbState) return;
       const s = sbState;
       const setStatus = checkScoreboardSetStatus(s);
+      const isPortrait = isPortraitMobileViewport();
+      const formatSbPersonName = (nm) => isPortrait ? extractFirstName(nm) : String(nm || '').trim();
 
       document.getElementById('sb-match-title').textContent = s.title;
       document.getElementById('sb-rules-info').textContent = `${s.isDoubles ? 'Çiftler • ' : ''}${s.setsToWin * 2 - 1} Set • ${s.pointsToWin} Sayı`;
@@ -8859,15 +8883,29 @@ service cloud.firestore {
       const rightPanel = document.getElementById('sb-right-panel');
 
       if (leftIsP1) {
-        leftPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0';
-        rightPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0';
+        leftPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0';
+        rightPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0';
       } else {
-        leftPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0';
-        rightPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-3 sm:p-5 cursor-pointer overflow-hidden min-h-0';
+        leftPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0';
+        rightPanel.className = 'score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0';
       }
 
-      document.getElementById('sb-left-name').textContent = leftIsP1 ? s.p1Name : s.p2Name;
-      document.getElementById('sb-right-name').textContent = leftIsP1 ? s.p2Name : s.p1Name;
+      let leftTitleText = leftIsP1 ? s.p1Name : s.p2Name;
+      let rightTitleText = leftIsP1 ? s.p2Name : s.p1Name;
+      if (s.isDoubles) {
+        const p1Arr = s.p1Players || parseDoublesTeamPlayers(s.p1Name);
+        const p2Arr = s.p2Players || parseDoublesTeamPlayers(s.p2Name);
+        const p1Formatted = `${formatSbPersonName(p1Arr[0])} & ${formatSbPersonName(p1Arr[1])}`;
+        const p2Formatted = `${formatSbPersonName(p2Arr[0])} & ${formatSbPersonName(p2Arr[1])}`;
+        leftTitleText = leftIsP1 ? p1Formatted : p2Formatted;
+        rightTitleText = leftIsP1 ? p2Formatted : p1Formatted;
+      } else if (isPortrait) {
+        leftTitleText = extractFirstName(leftTitleText);
+        rightTitleText = extractFirstName(rightTitleText);
+      }
+
+      document.getElementById('sb-left-name').textContent = leftTitleText;
+      document.getElementById('sb-right-name').textContent = rightTitleText;
       document.getElementById('sb-left-score').textContent = leftIsP1 ? s.p1Score : s.p2Score;
       document.getElementById('sb-right-score').textContent = leftIsP1 ? s.p2Score : s.p1Score;
       document.getElementById('sb-left-sets').textContent = leftIsP1 ? s.p1Sets : s.p2Sets;
@@ -8883,6 +8921,8 @@ service cloud.firestore {
       if (s.isDoubles) {
         const dblState = getScoreboardDoublesState(s);
         const serverSide = (dblState.serverTeam === 'p1') === leftIsP1 ? 'left' : 'right';
+        const dispServerName = formatSbPersonName(dblState.activeServerName);
+        const dispReceiverName = formatSbPersonName(dblState.activeReceiverName);
 
         leftServeEl.classList.toggle('hidden', serverSide !== 'left' || setStatus.isSetOver);
         rightServeEl.classList.toggle('hidden', serverSide !== 'right' || setStatus.isSetOver);
@@ -8891,11 +8931,11 @@ service cloud.firestore {
 
         if (!setStatus.isSetOver) {
           if (serverSide === 'left') {
-            document.getElementById('sb-left-serve-text').textContent = `SERVİS: ${dblState.activeServerName}`;
-            document.getElementById('sb-right-receive-text').textContent = `Karşılayan: ${dblState.activeReceiverName}`;
+            document.getElementById('sb-left-serve-text').textContent = `SERVİS: ${dispServerName}`;
+            document.getElementById('sb-right-receive-text').textContent = `Karşılayan: ${dispReceiverName}`;
           } else {
-            document.getElementById('sb-right-serve-text').textContent = `SERVİS: ${dblState.activeServerName}`;
-            document.getElementById('sb-left-receive-text').textContent = `Karşılayan: ${dblState.activeReceiverName}`;
+            document.getElementById('sb-right-serve-text').textContent = `SERVİS: ${dispServerName}`;
+            document.getElementById('sb-left-receive-text').textContent = `Karşılayan: ${dispReceiverName}`;
           }
         }
 
@@ -8913,10 +8953,11 @@ service cloud.firestore {
                   ? 'bg-amber-400 text-slate-950 border-amber-200 font-black shadow'
                   : 'bg-white/25 text-white border-white/60 font-extrabold')
               : 'bg-black/30 text-white/75 border-white/10 font-semibold';
+            const boxPersonName = formatSbPersonName(names[pIdx]);
             return `
-              <div class="rounded-lg border px-2 py-1 text-center transition-all ${cardStyle}">
-                <div class="text-[8.5px] uppercase tracking-wider opacity-80 leading-none mb-0.5">${slotPos === 0 ? 'Sağ taraf' : 'Sol taraf'} • ${badgeText}</div>
-                <div class="text-[11px] sm:text-xs truncate leading-tight">${escapeHtml(names[pIdx])}</div>
+              <div class="rounded-lg border px-1.5 sm:px-2 py-1 text-center transition-all ${cardStyle}">
+                <div class="text-[8px] sm:text-[8.5px] uppercase tracking-wider opacity-80 leading-none mb-0.5">${slotPos === 0 ? 'Sağ taraf' : 'Sol taraf'} • ${badgeText}</div>
+                <div class="text-[11px] sm:text-xs break-words leading-tight">${escapeHtml(boxPersonName)}</div>
               </div>
             `;
           }).join('');
