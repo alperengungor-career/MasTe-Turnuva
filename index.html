@@ -50,7 +50,6 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Google Şifre Yöneticisi veri ihlali uyarısını tetiklemeden PIN karakterlerini nokta olarak gizler */
     .pin-masked-input {
       -webkit-text-security: disc;
       text-security: disc;
@@ -82,7 +81,6 @@
     }
     .animate-draw { animation: drawPop 0.25s ease-out; }
 
-    /* Eleme ağacı dokunmatik yakınlaştırma / sürükleme sahnesi */
     .bracket-stage {
       touch-action: none;
       user-select: none;
@@ -96,7 +94,6 @@
       display: inline-block;
     }
 
-    /* Yatay (Landscape) Mobil Ekran Skorboard Optimizasyonu */
     .sb-big-score {
       font-size: clamp(3.5rem, min(21vw, 31vh), 160px);
     }
@@ -189,13 +186,13 @@
   <!-- Toast Bildirim Alanı -->
   <div id="toast-container" class="fixed top-4 right-4 z-[110] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
-  <!-- Yönetici Üst Bildirim Alanı (Tüm Ekran ve Sekmelerde Görünür) -->
+  <!-- Yönetici Üst Bildirim Alanı -->
   <div id="admin-top-request-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-1.5rem)] max-w-lg space-y-2"></div>
 
-  <!-- Sütun Açıklama Balonu (Dokunmatik & Masaüstü Uyumlu) -->
+  <!-- Sütun Açıklama Balonu -->
   <div id="col-hint-popover" class="fixed z-[105] hidden pointer-events-none px-3 py-1.5 rounded-xl bg-slate-800 border border-blue-500/50 text-white text-xs font-bold shadow-2xl transition-opacity duration-150"></div>
 
-  <!-- Özel Modal Alanı (alert/confirm kullanılmaz) -->
+  <!-- Özel Modal Alanı -->
   <div id="modal-overlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] hidden items-center justify-center p-4">
     <div id="modal-box" class="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
       <h3 id="modal-title" class="text-lg sm:text-xl font-extrabold text-white mb-2"></h3>
@@ -204,12 +201,9 @@
     </div>
   </div>
 
-  <!-- ========================================== -->
-  <!-- 1. ANA EKRAN (MASTE TURNUVA LANDING)       -->
-  <!-- ========================================== -->
+  <!-- 1. ANA EKRAN -->
   <div id="view-home" class="flex-1 flex flex-col max-w-5xl w-full mx-auto px-4 py-6 sm:py-10">
     <header class="text-center mb-8 sm:mb-10">
-      <!-- Uygulama Ana Sayfa Logosu (logo.png) -->
       <div class="inline-flex items-center justify-center mb-3">
         <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-[#040a1a] border border-slate-700/70 shadow-[0_12px_28px_rgba(15,23,42,0.85)] flex items-center justify-center p-1">
           <img
@@ -242,9 +236,7 @@
       </div>
     </header>
 
-    <!-- 3 Ana Giriş Aksiyonu -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
-      <!-- a) Yeni Turnuva Oluştur -->
       <button onclick="openCreateTournamentModal()" class="group text-left bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-blue-500/60 rounded-2xl p-4 sm:p-5 transition-all shadow-lg flex flex-col justify-between">
         <div>
           <div class="w-10 h-10 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center text-lg mb-3 group-hover:scale-110 transition-transform">
@@ -258,7 +250,6 @@
         </div>
       </button>
 
-      <!-- b) Turnuvaya Katıl -->
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col justify-between">
         <div>
           <div class="w-10 h-10 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center text-lg mb-3">
@@ -277,7 +268,6 @@
         </div>
       </div>
 
-      <!-- c) Hızlı Maç (Skor Tabelası) -->
       <button onclick="openQuickMatchSetup()" class="group text-left bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-red-500/60 rounded-2xl p-4 sm:p-5 transition-all shadow-lg flex flex-col justify-between">
         <div>
           <div class="w-10 h-10 rounded-xl bg-red-600/20 text-red-400 flex items-center justify-center text-lg mb-3 group-hover:scale-110 transition-transform">
@@ -292,7 +282,6 @@
       </button>
     </div>
 
-    <!-- Turnuvalar Listesi -->
     <section class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 sm:p-6">
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
@@ -307,14 +296,12 @@
       </div>
     </section>
 
-    <!-- Gizlenen Turnuvaları Geri Getirme Çubuğu -->
     <div id="hidden-tournaments-bar" class="hidden mt-4 text-center">
       <button onclick="openHiddenTournamentsModal()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-400 hover:text-white transition-colors">
         <i class="fa-solid fa-eye"></i> <span id="hidden-tournaments-text">Kaldırılan turnuvaları yönet</span>
       </button>
     </div>
 
-    <!-- Hızlı Maç Kayıtları Listesi -->
     <section id="quick-matches-section" class="mt-5 bg-slate-900/70 border border-slate-800 rounded-2xl p-4 sm:p-5">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
@@ -329,7 +316,6 @@
       </div>
     </section>
 
-    <!-- Gizlenen Hızlı Maçları Geri Getirme Çubuğu -->
     <div id="hidden-quick-matches-bar" class="hidden mt-3 text-center">
       <button onclick="openHiddenQuickMatchesModal()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-400 hover:text-white transition-colors">
         <i class="fa-solid fa-eye"></i> <span id="hidden-quick-matches-text">Kaldırılan hızlı maçları yönet</span>
@@ -337,11 +323,8 @@
     </div>
   </div>
 
-  <!-- ========================================== -->
-  <!-- 2. TURNUVA YÖNETİM VE İZLEME EKRANI        -->
-  <!-- ========================================== -->
+  <!-- 2. TURNUVA YÖNETİM VE İZLEME EKRANI -->
   <div id="view-tournament" class="hidden flex-1 flex flex-col min-h-screen">
-    <!-- Üst Navbar -->
     <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-6 py-3">
       <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
@@ -371,7 +354,6 @@
           </div>
         </div>
 
-        <!-- Rol Göstergesi ve Giriş Butonu -->
         <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <div id="role-badge" class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap">
             <i class="fa-solid fa-eye"></i> Seyirci
@@ -382,7 +364,6 @@
         </div>
       </div>
 
-      <!-- Sekme Navigasyonu -->
       <nav class="max-w-6xl mx-auto mt-3 grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5">
         <button onclick="switchTab('matches')" id="tab-btn-matches" class="tab-btn w-full sm:w-auto justify-center px-3 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-1.5 sm:gap-2 transition-colors">
           <i class="fa-solid fa-tower-broadcast text-red-400"></i> Canlı & Maçlar <span id="live-count-pill" class="bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded-md text-[10px] inline-flex items-center gap-1"><span id="live-count-dot" class="hidden w-1.5 h-1.5 rounded-full bg-white live-dot"></span><span id="live-count-num">0</span></span>
@@ -399,7 +380,6 @@
       </nav>
     </header>
 
-    <!-- Sekme İçerikleri -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-2.5 sm:p-6">
       <div id="tab-content-matches" class="tab-content hidden space-y-4"></div>
       <div id="tab-content-groups" class="tab-content hidden space-y-4"></div>
@@ -408,11 +388,8 @@
     </main>
   </div>
 
-  <!-- ========================================== -->
-  <!-- 3. TAM EKRAN HAKEM SKORBOARDU              -->
-  <!-- ========================================== -->
+  <!-- 3. TAM EKRAN HAKEM SKORBOARDU -->
   <div id="view-scoreboard" class="hidden fixed inset-0 h-[100dvh] z-50 bg-slate-950 flex flex-col select-none overflow-hidden">
-    <!-- Üst Kontrol Barı -->
     <div id="sb-top-bar" class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <button onclick="confirmCloseScoreboard()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
@@ -440,17 +417,13 @@
       </div>
     </div>
 
-    <!-- Set Geçmişi Şeridi -->
     <div id="sb-set-history-bar" class="bg-slate-900/60 border-b border-slate-800/80 px-3 py-1.5 flex items-center justify-center gap-2 overflow-x-auto shrink-0 min-h-[34px]">
       <span class="text-[11px] text-slate-500">Set geçmişi burada görünecek</span>
     </div>
 
-    <!-- Set / Maç Tamamlandı Onay Şeridi -->
     <div id="sb-action-banner" class="hidden shrink-0 px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 transition-all"></div>
 
-    <!-- Ana Dokunmatik Skor Alanı (Sol Mavi / Sağ Kırmızı) -->
     <div id="sb-panels-grid" class="flex-1 grid grid-cols-2 gap-2 sm:gap-4 p-2 sm:p-4 min-h-0 overflow-hidden">
-      <!-- SOL PANEL -->
       <div id="sb-left-panel" onclick="sbAddPoint('left')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-blue-700 to-blue-900 border-2 border-blue-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0">
         <div class="w-full text-center z-10 shrink-0">
           <div class="sb-serve-slot min-h-[1.75rem] flex items-center justify-center mb-1">
@@ -462,7 +435,6 @@
             </span>
           </div>
           <h2 id="sb-left-name" class="sb-player-title text-base sm:text-2xl md:text-3xl font-black text-white leading-tight break-words px-0.5">Oyuncu 1</h2>
-          <!-- Çiftler Takım Arkadaşları Yan Yana Pozisyon Kartları -->
           <div id="sb-left-doubles-box" class="hidden mt-1.5 grid grid-cols-2 gap-1 sm:gap-1.5 max-w-xs mx-auto"></div>
         </div>
 
@@ -482,7 +454,6 @@
         </div>
       </div>
 
-      <!-- SAĞ PANEL -->
       <div id="sb-right-panel" onclick="sbAddPoint('right')" class="score-panel relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-500/50 shadow-2xl flex flex-col items-center justify-between p-2.5 sm:p-5 cursor-pointer overflow-hidden min-h-0">
         <div class="w-full text-center z-10 shrink-0">
           <div class="sb-serve-slot min-h-[1.75rem] flex items-center justify-center mb-1">
@@ -494,7 +465,6 @@
             </span>
           </div>
           <h2 id="sb-right-name" class="sb-player-title text-base sm:text-2xl md:text-3xl font-black text-white leading-tight break-words px-0.5">Oyuncu 2</h2>
-          <!-- Çiftler Takım Arkadaşları Yan Yana Pozisyon Kartları -->
           <div id="sb-right-doubles-box" class="hidden mt-1.5 grid grid-cols-2 gap-1 sm:gap-1.5 max-w-xs mx-auto"></div>
         </div>
 
@@ -516,9 +486,7 @@
     </div>
   </div>
 
-  <!-- ========================================== -->
-  <!-- FIREBASE & UYGULAMA MANTIĞI (JS MODULE)    -->
-  <!-- ========================================== -->
+  <!-- FIREBASE & UYGULAMA MANTIĞI -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -576,11 +544,68 @@
     const DEVICE_SESSION_ID = 'ref_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
     const LOCK_TIMEOUT_MS = 25000;
 
-    // ==========================================
-    // ÇİFTLER TURNUVASI & TAKIM YARDIMCI FONKSİYONLARI
-    // ==========================================
     function isDoublesTournament(t = currentTournament) {
       return Boolean(t && t.tournamentMode === 'doubles');
+    }
+
+    function normalizeExactTeamName(name) {
+      return String(name || '').trim();
+    }
+
+    function resolveDoublesSlotConfig(qualifiedList) {
+      if (!Array.isArray(qualifiedList) || qualifiedList.length !== 8) return null;
+
+      const byExactName = new Map();
+      for (const q of qualifiedList) {
+        const key = normalizeExactTeamName(q.name);
+        if (!byExactName.has(key)) {
+          byExactName.set(key, q);
+        } else {
+          return null;
+        }
+      }
+
+      const slotDefinitions = [
+        ['Alperen Güngör & Furkan Öğütlü'],
+        ['Kenan Doğan & Poyraz Rojhat Sağ', 'Malik Asora & Sultan Raşit'],
+        ['Azra Ceran & Şervan Cin', 'Malik Asora & Sultan Raşit'],
+        ['Berkay Dursun & Esra Güzel', 'Habil Canğa & Emirhan Göv', 'Ömer Osman Karaca & Enes Arslankarayiğit'],
+        ['Saim Utku Koca & Ali Efe Koç'],
+        ['Şahin Polat & Emirhan Tekin'],
+        ['Mikail Asarkaya & Necla Aydın', 'Habil Canğa & Emirhan Göv'],
+        ['Kadir İşler & Utku Ünveren']
+      ];
+
+      function backtrack(idx, usedIds, picked) {
+        if (idx === slotDefinitions.length) return picked;
+        const candidates = slotDefinitions[idx];
+        for (const candName of candidates) {
+          const team = byExactName.get(candName);
+          if (team && !usedIds.has(team.id)) {
+            usedIds.add(team.id);
+            picked.push(team);
+            const result = backtrack(idx + 1, usedIds, picked);
+            if (result) return result;
+            picked.pop();
+            usedIds.delete(team.id);
+          }
+        }
+        return null;
+      }
+
+      const resolved = backtrack(0, new Set(), []);
+      if (!resolved || resolved.length !== 8) return null;
+
+      return {
+        groupA: resolved.slice(0, 4),
+        groupB: resolved.slice(4, 8),
+        bracketOrder: [
+          resolved[0], resolved[1],
+          resolved[2], resolved[3],
+          resolved[4], resolved[7],
+          resolved[5], resolved[6]
+        ]
+      };
     }
 
     function getEntityLabels(t = currentTournament) {
@@ -629,9 +654,6 @@
       return firstToken || clean;
     }
 
-    // ==========================================
-    // ASIL KURUCU CİHAZ (OWNER DEVICE) KİMLİĞİ
-    // ==========================================
     const OWNER_DEVICE_STORAGE_KEY = 'maste_owner_device_id_v1';
     function getOrCreateOwnerDeviceId() {
       try {
@@ -671,9 +693,6 @@
       }
     }
 
-    // ==========================================
-    // KRİPTOGRAFİK PIN HASH (SHA-256 + SALT) & GÜVENLİK YARDIMCILARI
-    // ==========================================
     const PIN_VERIFICATION_STORAGE_KEY = 'maste_verified_hashes_v2';
     const pinAttemptTracker = {};
     const drawPinAttemptTracker = {};
@@ -775,9 +794,6 @@
       return false;
     }
 
-    // ==========================================
-    // OYUNCULAR / TAKIMLAR & KURA ALT PIN (DRAW PIN) YÖNETİMİ
-    // ==========================================
     function isDrawPinConfigured(t) {
       return Boolean(t && t.drawPinHash && t.drawPinSalt);
     }
@@ -1133,7 +1149,6 @@ service cloud.firestore {
       );
     }
 
-    // Turnuva Dokümanları
     match /artifacts/{appId}/public/data/tournaments/{tournamentId} {
       allow read: if isSignedIn();
 
@@ -1166,7 +1181,6 @@ service cloud.firestore {
       allow delete: if isOriginalCreator(resource.data);
     }
 
-    // Maç Dokümanları
     match /artifacts/{appId}/public/data/matches/{matchDocId} {
       allow read: if isSignedIn();
 
@@ -1499,9 +1513,6 @@ service cloud.firestore {
     };
     window.restoreAllHiddenTournaments = window.restoreAllHiddenTournament;
 
-    // ==========================================
-    // HIZLI MAÇ KAYITLARI (LOCALSTORAGE YÖNETİMİ)
-    // ==========================================
     const SAVED_QUICK_MATCHES_KEY = 'maste_saved_quick_matches_v1';
 
     function getAllStoredQuickMatches() {
@@ -1875,9 +1886,6 @@ service cloud.firestore {
       return `${baseUrl}?kod=${code}`;
     }
 
-    // ==========================================
-    // TUR BAZLI OYUNCU / TAKIM İSMİ ÇÖZÜMLEME (GEÇMİŞ KORUMALI)
-    // ==========================================
     function getBasePlayerName(t, pid, fallback = '') {
       if (!pid) return fallback || '';
       const active = (t?.players || []).find(p => p.id === pid);
@@ -2011,9 +2019,6 @@ service cloud.firestore {
       return { byGroup, flat };
     }
 
-    // ==========================================
-    // YÖNETİCİ BİLDİRİM VE ONAY SİSTEMİ
-    // ==========================================
     const ADMIN_NOTIF_PROMPTED_KEY = 'maste_admin_notif_prompted_v1';
     const ADMIN_NOTIF_ENABLED_KEY = 'maste_admin_notif_enabled_v1';
 
@@ -2234,9 +2239,6 @@ service cloud.firestore {
       showToast(code ? `${fallbackMsg} (${code})` : fallbackMsg, 'error');
     }
 
-    // ==========================================
-    // FIREBASE BAŞLATMA & DİNLEYİCİLER
-    // ==========================================
     async function initFirebase() {
       const statusEl = document.getElementById('connection-status');
       try {
@@ -2440,9 +2442,6 @@ service cloud.firestore {
       }).join('');
     }
 
-    // ==========================================
-    // TURNUVA OLUŞTURMA & KATILMA (SHA-256 HASHLİ + ÇİFTLER TURNUVASI SEÇENEĞİ)
-    // ==========================================
     window.openCreateTournamentModal = function() {
       if (!currentUser || !db) {
         showToast('Canlı turnuva için Firebase ayarlarını dosyaya ekleyin.', 'warning');
@@ -2802,9 +2801,6 @@ service cloud.firestore {
       showToast(`Kod (${currentTournament.id}) ve link kopyalandı!`, 'success');
     };
 
-    // ==========================================
-    // YÖNETİCİ GÜVENLİK: PIN & TURNUVA KODU DEĞİŞTİRME
-    // ==========================================
     window.openUpdatePinsModal = function() {
       if (!assertAdminSession()) return;
       const body = `
@@ -2974,9 +2970,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // ROL YÖNETİMİ (SHA-256 HASH DOĞRULAMA & BRUTE-FORCE KORUMASI)
-    // ==========================================
     window.openRoleSwitchModal = function() {
       if (!currentTournament) return;
       const body = `
@@ -3104,9 +3097,6 @@ service cloud.firestore {
       renderAdminTopRequestBanner();
     };
 
-    // ==========================================
-    // SEKME GEÇİŞLERİ & ANA RENDER
-    // ==========================================
     let tabNavigationHistory = [];
 
     window.switchTab = function(tab, isBackStep = false) {
@@ -3227,9 +3217,6 @@ service cloud.firestore {
       if (activeTab === 'admin') renderAdminTab();
     }
 
-    // ==========================================
-    // SEKME: CANLI MAÇLAR & FİKSTÜR
-    // ==========================================
     window.setMatchStatusFilter = function(f) { matchStatusFilter = f; renderMatchesTab(); };
     window.setMatchStageFilter = function(st) {
       matchStageFilter = st;
@@ -3317,9 +3304,6 @@ service cloud.firestore {
       return false;
     }
 
-    // ==========================================
-    // ELEME USULÜ TUR GEÇİRME & "GELMEDİ" (HÜKMEN MAĞLUP/GALİP) YARDIMCILARI
-    // ==========================================
     function getKnockoutManualAdvanceState(m) {
       if (!m || m.stage !== 'knockout' || !currentTournament) {
         return { canAdvanceWinner: false, canAdvanceLoser: false, isWinnerAdvanced: false, isLoserAdvanced: false };
@@ -4061,9 +4045,6 @@ service cloud.firestore {
       };
     }
 
-    // ==========================================
-    // CANLI & MAÇLAR SAYFASINDAN KALICI MAÇ SİLME (KURA PIN DOĞRULAMALI)
-    // ==========================================
     window.requestPermanentDeleteMatch = function(matchId) {
       if (!assertAdminSession()) return;
       const m = tournamentMatches[matchId];
@@ -4745,9 +4726,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // MAÇ ÖNCESİ AYARLAR (TEKLER + ÇİFTLER İLK SERVİS & KARŞILAYICI SEÇİMİ)
-    // ==========================================
     window.openPreMatchSettings = function(matchId) {
       if (!assertRefereeOrAdminSession()) return;
       const m = tournamentMatches[matchId];
@@ -5077,9 +5055,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // PUAN DURUMU HESAPLAMA & GELMEDİ (NO-SHOW) TELAFİ SİSTEMİ
-    // ==========================================
     function calculateGroupStandings(group, groupRoundNum = 1) {
       const stats = {};
       const noShowSet = new Set(group.noShowPlayerIds || []);
@@ -5144,7 +5119,6 @@ service cloud.firestore {
         if (s.noShow) s.points = 0;
       });
 
-      // Sıralama önceliği: Puan > Galibiyet > Set Averajı > Sayı Averajı > Alınan Set > Alınan Sayı
       list.sort((a, b) => {
         if (a.noShow !== b.noShow) return a.noShow ? 1 : -1;
         if (b.points !== a.points) return b.points - a.points;
@@ -5399,9 +5373,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // YENİ GRUP TURU BAŞLATMA (ÇOK TURLU GRUPLAR)
-    // ==========================================
     window.openNextGroupRoundModal = function() {
       if (!assertAdminSession()) return;
       const lbl = getEntityLabels();
@@ -5497,19 +5468,33 @@ service cloud.firestore {
         advanceCount: advancePerGroup
       }));
 
-      const byRank = {};
-      qualified.forEach(item => {
-        if (!byRank[item.prevRank]) byRank[item.prevRank] = [];
-        byRank[item.prevRank].push(item);
-      });
+      const specialGroupConfig = (
+        isDoublesTournament(currentTournament) &&
+        currentRound &&
+        Array.isArray(currentRound.groups) &&
+        currentRound.groups.length === 4 &&
+        qualified.length === 8 &&
+        groupCount === 2
+      ) ? resolveDoublesSlotConfig(qualified) : null;
 
-      Object.keys(byRank).sort((a, b) => Number(a) - Number(b)).forEach((rankKey, rIdx) => {
-        const pot = shuffleArray(byRank[rankKey]);
-        pot.forEach((p, idx) => {
-          const targetIdx = rIdx % 2 === 0 ? idx % groupCount : (groupCount - 1 - (idx % groupCount));
-          newGroups[targetIdx].playerIds.push(p.id);
+      if (specialGroupConfig) {
+        newGroups[0].playerIds = specialGroupConfig.groupA.map(p => p.id);
+        newGroups[1].playerIds = specialGroupConfig.groupB.map(p => p.id);
+      } else {
+        const byRank = {};
+        qualified.forEach(item => {
+          if (!byRank[item.prevRank]) byRank[item.prevRank] = [];
+          byRank[item.prevRank].push(item);
         });
-      });
+
+        Object.keys(byRank).sort((a, b) => Number(a) - Number(b)).forEach((rankKey, rIdx) => {
+          const pot = shuffleArray(byRank[rankKey]);
+          pot.forEach((p, idx) => {
+            const targetIdx = rIdx % 2 === 0 ? idx % groupCount : (groupCount - 1 - (idx % groupCount));
+            newGroups[targetIdx].playerIds.push(p.id);
+          });
+        });
+      }
 
       const newMatches = [];
       let matchSeq = 1;
@@ -5572,9 +5557,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // GELMEDİ (NO-SHOW) & TELAFİ MAÇI OLUŞTURMA (TEKLER + ÇİFTLER TAM LİG / KISMİ LİG)
-    // ==========================================
     window.confirmPlayerNoShow = function(groupId, playerId) {
       if (!assertAdminSession()) return;
       const found = findGroupWithRound(currentTournament, groupId);
@@ -5805,9 +5787,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // ELEME AŞAMASINA GEÇİŞ & ELEME AĞACI
-    // ==========================================
     window.openAdvanceKnockoutModal = function() {
       if (!assertAdminSession()) return;
       const lbl = getEntityLabels();
@@ -5938,11 +5917,51 @@ service cloud.firestore {
       let ordered = [];
 
       if (koDrawMode === 'fixed' && koSeedingMode === 'random') {
-        ordered = shuffleArray(flat);
+        const specialKoConfig = (
+          isDoublesTournament(currentTournament) &&
+          Array.isArray(activeRound.groups) &&
+          activeRound.groups.length === 4 &&
+          flat.length === 8
+        ) ? resolveDoublesSlotConfig(flat) : null;
+
+        if (specialKoConfig) {
+          ordered = specialKoConfig.bracketOrder;
+        } else {
+          ordered = shuffleArray(flat);
+        }
       } else if (koDrawMode === 'per_round') {
         ordered = shuffleArray(flat);
       } else {
         ordered = buildCrossGroupKnockoutSeeds(byGroup);
+      }
+
+      if (
+        isDoublesTournament(currentTournament) &&
+        Array.isArray(activeRound.groups) &&
+        activeRound.groups.length === 2 &&
+        flat.length === 4 &&
+        ordered.length === 4
+      ) {
+        const teamAExact = 'Alperen Güngör & Furkan Öğütlü';
+        const teamBExact = 'Saim Utku Koca & Ali Efe Koç';
+        const groupA = byGroup[0] || [];
+        const groupB = byGroup[1] || [];
+        const teamAObj = groupA.find(p => normalizeExactTeamName(p.name) === teamAExact);
+        const teamBObj = groupB.find(p => normalizeExactTeamName(p.name) === teamBExact);
+
+        if (teamAObj && teamBObj) {
+          const idxA = ordered.findIndex(p => p && p.id === teamAObj.id);
+          const idxB = ordered.findIndex(p => p && p.id === teamBObj.id);
+          if (idxA !== -1 && idxB !== -1) {
+            const sameSemi = (idxA < 2 && idxB < 2) || (idxA >= 2 && idxB >= 2);
+            if (sameSemi) {
+              const otherInBHalf = idxB < 2 ? 2 : 0;
+              const tmp = ordered[idxB];
+              ordered[idxB] = ordered[otherInBHalf];
+              ordered[otherInBHalf] = tmp;
+            }
+          }
+        }
       }
 
       const koMatches = buildKnockoutBracketMatches(ordered, koDrawMode, activeRound.roundNumber);
@@ -6221,9 +6240,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // TURNUVAYI BİTİR & ŞAMPİYON İLAN ET (YÖNETİCİ)
-    // ==========================================
     window.confirmCompleteTournament = function(championId, championName) {
       if (!assertAdminSession()) return;
       const body = `
@@ -6281,9 +6297,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // ELEME AĞACI YAKINLAŞTIRMA (ZOOM) & SÜRÜKLEME (PAN) MOTORU
-    // ==========================================
     function applyBracketTransform(animate = false) {
       const layer = document.getElementById('bracket-transform-layer');
       const zoomPctEl = document.getElementById('bracket-zoom-pct');
@@ -6757,7 +6770,6 @@ service cloud.firestore {
           </div>
         ` : ''}
 
-        <!-- Eleme Ağacı Yakınlaştırma & Sürükleme Kontrol Çubuğu -->
         <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2">
           <div class="flex items-center gap-2 text-[11px] text-slate-400">
             <i class="fa-solid fa-hand-pointer text-amber-400"></i>
@@ -6777,7 +6789,6 @@ service cloud.firestore {
           </div>
         </div>
 
-        <!-- Etkileşimli Yakınlaştırılabilir / Kaydırılabilir Ağaç Sahnesi -->
         <div id="bracket-stage" class="bracket-stage bg-slate-950/60 border border-slate-800/90 rounded-2xl w-full cursor-grab">
           <div id="bracket-transform-layer" class="bracket-transform-layer p-3 sm:p-4">
             <div class="flex gap-4 sm:gap-6 items-stretch">
@@ -6809,9 +6820,6 @@ service cloud.firestore {
       });
     }
 
-    // ==========================================
-    // SEKME: OYUNCULAR / TAKIMLAR & KURA
-    // ==========================================
     function renderAdminTab() {
       const container = document.getElementById('tab-content-admin');
       const lbl = getEntityLabels(currentTournament);
@@ -6894,7 +6902,6 @@ service cloud.firestore {
 
       container.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <!-- Katılımcı Yönetimi -->
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
             <div class="flex items-center justify-between mb-3">
               <h3 class="font-extrabold text-white text-sm sm:text-base flex items-center gap-2">
@@ -6925,7 +6932,6 @@ service cloud.firestore {
             </div>
           </div>
 
-          <!-- Kura & Turnuva Akış Kontrolü -->
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
             <div class="space-y-3">
               <div class="flex items-center justify-between gap-2">
@@ -6962,7 +6968,6 @@ service cloud.firestore {
                 </div>
               ` : ''}
 
-              <!-- Yönetici Güvenlik & Yetki Araçları -->
               <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
                 <div class="text-[11px] font-bold uppercase tracking-wider text-purple-400 flex items-center justify-between">
                   <span class="flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i> Güvenlik &amp; Erişim Yönetimi</span>
@@ -6980,7 +6985,6 @@ service cloud.firestore {
                   </button>
                 </div>
 
-                <!-- Bildirim Durumu ve Manuel Aktifleştirme Butonu -->
                 <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
                   <div class="text-slate-400 flex items-center gap-1.5 min-w-0">
                     <i class="fa-solid fa-bell ${notifGranted ? 'text-emerald-400' : notifDenied ? 'text-red-400' : 'text-amber-400'}"></i>
@@ -7052,9 +7056,6 @@ service cloud.firestore {
       `;
     }
 
-    // ==========================================
-    // İLK KURA ÖNCESİ "SADECE ELEME USULÜ"NE DÖNÜŞTÜRME
-    // ==========================================
     window.openConvertToKnockoutOnlyModal = function() {
       if (!assertAdminAndDrawPinSession()) return;
       if (currentTournament.format !== 'group_knockout' || Object.keys(tournamentMatches).length > 0) {
@@ -7117,9 +7118,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // TURNUVA SİLME & KURUCU ONAY AKIŞI
-    // ==========================================
     window.confirmDeleteTournament = function() {
       if (!assertAdminSession() || !isOriginalCreatorDevice(currentTournament)) return;
       const body = `
@@ -7239,9 +7237,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // KATILIMCI EKLEME / DÜZENLEME / ÇIKARMA (TEKLER + ÇİFTLER)
-    // ==========================================
     window.addSinglePlayer = async function() {
       if (!assertAdminAndDrawPinSession()) return;
       const input = document.getElementById('new-player-name');
@@ -7768,9 +7763,6 @@ service cloud.firestore {
       await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', currentTournament.id), { players: [] });
     };
 
-    // ==========================================
-    // KURA ÇEKME & ÜÇGENSİZ EŞLEŞTİRME ALGORİTMASI
-    // ==========================================
     function shuffleArray(arr) {
       const a = [...arr];
       for (let i = a.length - 1; i > 0; i--) {
@@ -8078,7 +8070,6 @@ service cloud.firestore {
 
             <div id="redraw-warning-text" class="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px] leading-relaxed"></div>
 
-            <!-- Grup Turu Ayarları (En Baştaki Gibi) -->
             <div id="redraw-group-settings-box" class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
               <div class="text-xs font-bold text-emerald-400 uppercase">Grup Kura Ayarları</div>
               <div class="grid grid-cols-3 gap-2">
@@ -8101,7 +8092,6 @@ service cloud.firestore {
               </label>
             </div>
 
-            <!-- Eleme Kura Ayarları -->
             <div id="redraw-ko-settings-box" class="hidden p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
               <div class="text-xs font-bold text-amber-400 uppercase">Eleme Kura Sistemi</div>
               <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-900/90 border border-slate-700 cursor-pointer">
@@ -8425,9 +8415,6 @@ service cloud.firestore {
       }
     };
 
-    // ==========================================
-    // 4. TAM EKRAN SKORBOARDU (HIZLI MAÇ & TURNUVA MAÇI + ITTF ÇİFTLER KURALI)
-    // ==========================================
     window.openQuickMatchSetup = function() {
       const body = `
         <div class="space-y-3 text-left max-h-[68vh] overflow-y-auto pr-1">
@@ -8768,9 +8755,6 @@ service cloud.firestore {
       };
     }
 
-    // ==========================================
-    // ITTF ÇİFTLER SERVİS, KARŞILAYAN VE YAN YANA YER DEĞİŞTİRME MOTORU
-    // ==========================================
     function getScoreboardDoublesState(s) {
       const completedSets = s.setHistory.length;
       const deuceThreshold = s.pointsToWin - 1;
