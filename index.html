@@ -3582,7 +3582,7 @@ service cloud.firestore {
     };
 
     window.openManualKnockoutSlotModal = function(targetMatchId, slot) {
-      if (!assertRefereeOrAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const targetMatch = tournamentMatches[targetMatchId];
       if (!targetMatch || !currentTournament || targetMatch.stage !== 'knockout') return;
       if (targetMatch.status === 'live' || targetMatch.status === 'completed') {
@@ -3676,7 +3676,7 @@ service cloud.firestore {
     };
 
     window.saveManualKnockoutSlot = async function(targetMatchId, slot, clearSlot = false) {
-      if (!assertRefereeOrAdminSession()) return;
+      if (!assertAdminAndDrawPinSession()) return;
       const targetMatch = tournamentMatches[targetMatchId];
       if (!targetMatch || !currentTournament) return;
       const lbl = getEntityLabels();
@@ -6618,7 +6618,7 @@ service cloud.firestore {
           ? resolvePlayerNameForKnockout(currentTournament, playerId, rawName)
           : (isByeMatch ? 'BAY' : 'Bekleniyor...');
         const isNoShowSlot = match.noShowSide === slot;
-        const canManualAssign = !isByeMatch && match.status === 'pending' && canRefOrAdmin;
+        const canManualAssign = !isByeMatch && match.status === 'pending' && currentRole === 'admin' && isDrawPinUnlocked(currentTournament);
         const roundMatchesCount = (roundsMap[match.round] || []).length;
         const blockedByPerRound = isPerRoundKo && !match.isThirdPlace && (match.round || 0) > 1 && roundMatchesCount > 1;
         const showAssignIcon = canManualAssign && !blockedByPerRound;
