@@ -2428,7 +2428,7 @@ service cloud.firestore {
                 <span>${formatLabels[t.format] || t.format}</span>
                 <span>•</span>
                 <span>${(t.players || []).length} ${isDbl ? 'Takım' : 'Oyuncu'}</span>
-                ${isCompleted && t.championName ? `<span>•</span><span class="text-amber-400 font-bold"><i class="fa-solid fa-trophy mr-1"></i>${escapeHtml(t.championName)}</span>` : ''}
+                ${(isCompleted || (t.championName && t.championName.trim())) && t.championName ? `<span>•</span><span class="text-amber-400 font-bold"><i class="fa-solid fa-trophy mr-1"></i>${escapeHtml(t.championName)}</span>` : ''}
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -6738,8 +6738,8 @@ service cloud.firestore {
             <div class="text-xs font-extrabold uppercase tracking-widest text-amber-400">
               ${isTournamentCompleted ? '<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> Turnuva Tamamlandı • Şampiyon' : 'Turnuva Şampiyonu'}
             </div>
-            <div class="text-2xl sm:text-3xl font-black text-white flex items-center justify-center gap-2">
-              <i class="fa-solid fa-trophy text-amber-400"></i> ${escapeHtml(championName)}
+            <div class="text-2xl sm:text-3xl font-black text-white inline-flex items-start justify-center gap-2 max-w-full text-left">
+              <i class="fa-solid fa-trophy text-amber-400 shrink-0 mt-1"></i> <span>${escapeHtml(championName)}</span>
             </div>
             ${(runnerUpName || thirdPlaceName) ? `
               <div class="flex flex-wrap items-center justify-center gap-3 text-xs pt-0.5">
