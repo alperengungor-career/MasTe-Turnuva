@@ -3805,8 +3805,15 @@ service cloud.firestore {
         const rA = a.stage === 'knockout' ? (1000 + (a.round || 0)) : (a.groupRound || 1);
         const rB = b.stage === 'knockout' ? (1000 + (b.round || 0)) : (b.groupRound || 1);
         if (rA !== rB) {
-          if (a.stage === 'knockout' && b.stage === 'knockout') return rA - rB;
+          if (a.stage === 'knockout' && b.stage === 'knockout') {
+            return (b.round || 0) - (a.round || 0);
+          }
           return rB - rA;
+        }
+        if (a.stage === 'knockout' && b.stage === 'knockout') {
+          const thirdA = a.isThirdPlace ? 1 : 0;
+          const thirdB = b.isThirdPlace ? 1 : 0;
+          if (thirdA !== thirdB) return thirdA - thirdB;
         }
         return a.id.localeCompare(b.id);
       });
