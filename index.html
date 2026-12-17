@@ -119,9 +119,23 @@
         border-radius: 1rem !important;
       }
       .sb-serve-slot {
-        min-height: 1.05rem !important;
-        height: 1.05rem !important;
-        margin-bottom: 0.05rem !important;
+        min-height: 1.15rem !important;
+        height: auto !important;
+        margin-bottom: 0.25rem !important;
+      }
+      #sb-left-serve, #sb-right-serve {
+        font-size: 0.56rem !important;
+        line-height: 1.1 !important;
+        padding: 0.08rem 0.45rem !important;
+      }
+      #sb-left-receive, #sb-right-receive {
+        font-size: 0.54rem !important;
+        line-height: 1.1 !important;
+        padding: 0.07rem 0.4rem !important;
+      }
+      .sb-player-title {
+        font-size: 0.78rem !important;
+        line-height: 1.15 !important;
       }
       #sb-left-serve, #sb-right-serve {
         font-size: 0.62rem !important;
@@ -8440,11 +8454,11 @@ service cloud.firestore {
           <div id="qm-singles-fields" class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-blue-400 mb-1">1. Oyuncu (Mavi)</label>
-              <input id="qm-p1" type="text" maxlength="32" value="Oyuncu 1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+              <input id="qm-p1" type="text" maxlength="32" placeholder="Örn: Ahmet" oninput="syncQuickSinglesSelect()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-blue-500" />
             </div>
             <div>
               <label class="block text-xs font-bold text-red-400 mb-1">2. Oyuncu (Kırmızı)</label>
-              <input id="qm-p2" type="text" maxlength="32" value="Oyuncu 2" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+              <input id="qm-p2" type="text" maxlength="32" placeholder="Örn: Mehmet" oninput="syncQuickSinglesSelect()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-red-500" />
             </div>
           </div>
 
@@ -8452,30 +8466,30 @@ service cloud.firestore {
             <div class="grid grid-cols-2 gap-2.5">
               <div class="space-y-1.5">
                 <label class="block text-xs font-extrabold text-blue-400">1. Takım (Mavi)</label>
-                <input id="qm-t1-p1" type="text" maxlength="26" value="Ahmet" oninput="syncQuickDoublesSelects()" placeholder="1. Oyuncu" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
-                <input id="qm-t1-p2" type="text" maxlength="26" value="Mehmet" oninput="syncQuickDoublesSelects()" placeholder="2. Oyuncu" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+                <input id="qm-t1-p1" type="text" maxlength="26" placeholder="Örn: Ahmet" oninput="syncQuickDoublesSelects()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-blue-500" />
+                <input id="qm-t1-p2" type="text" maxlength="26" placeholder="Örn: Mehmet" oninput="syncQuickDoublesSelects()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-blue-500" />
               </div>
               <div class="space-y-1.5">
                 <label class="block text-xs font-extrabold text-red-400">2. Takım (Kırmızı)</label>
-                <input id="qm-t2-p1" type="text" maxlength="26" value="Ali" oninput="syncQuickDoublesSelects()" placeholder="1. Oyuncu" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
-                <input id="qm-t2-p2" type="text" maxlength="26" value="Veli" oninput="syncQuickDoublesSelects()" placeholder="2. Oyuncu" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+                <input id="qm-t2-p1" type="text" maxlength="26" placeholder="Örn: Ali" oninput="syncQuickDoublesSelects()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-red-500" />
+                <input id="qm-t2-p2" type="text" maxlength="26" placeholder="Örn: Veli" oninput="syncQuickDoublesSelects()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-red-500" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2 pt-1">
               <div>
                 <label class="block text-[11px] font-bold text-amber-300 mb-1">İlk Servis Atan Oyuncu</label>
                 <select id="qm-dbl-server" onchange="syncQuickDoublesSelects()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white">
-                  <option value="p1:0">Ahmet (1. Takım)</option>
-                  <option value="p1:1">Mehmet (1. Takım)</option>
-                  <option value="p2:0">Ali (2. Takım)</option>
-                  <option value="p2:1">Veli (2. Takım)</option>
+                  <option value="p1:0">1. Oyuncu (1. Takım)</option>
+                  <option value="p1:1">2. Oyuncu (1. Takım)</option>
+                  <option value="p2:0">1. Oyuncu (2. Takım)</option>
+                  <option value="p2:1">2. Oyuncu (2. Takım)</option>
                 </select>
               </div>
               <div>
                 <label class="block text-[11px] font-bold text-sky-300 mb-1">İlk Karşılayan Oyuncu</label>
                 <select id="qm-dbl-receiver" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white">
-                  <option value="0">Ali (2. Takım)</option>
-                  <option value="1">Veli (2. Takım)</option>
+                  <option value="0">1. Oyuncu (2. Takım)</option>
+                  <option value="1">2. Oyuncu (2. Takım)</option>
                 </select>
               </div>
             </div>
@@ -8485,10 +8499,10 @@ service cloud.firestore {
             <div>
               <label class="block text-[11px] font-bold text-slate-400 mb-1">Maç Formatı</label>
               <select id="qm-sets" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
-                <option value="1">1 Set</option>
-                <option value="2" selected>3 Set</option>
-                <option value="3">5 Set</option>
-                <option value="4">7 Set</option>
+                <option value="1">1 Set (1 alan)</option>
+                <option value="2" selected>3 Set (2 alan)</option>
+                <option value="3">5 Set (3 alan)</option>
+                <option value="4">7 Set (4 alan)</option>
               </select>
             </div>
             <div>
@@ -8519,6 +8533,19 @@ service cloud.firestore {
       document.getElementById('qm-doubles-fields')?.classList.toggle('hidden', !isDbl);
       document.getElementById('qm-singles-server-box')?.classList.toggle('hidden', isDbl);
       if (isDbl) syncQuickDoublesSelects();
+      else syncQuickSinglesSelect();
+    };
+
+    window.syncQuickSinglesSelect = function() {
+      const srvSel = document.getElementById('qm-server');
+      if (!srvSel) return;
+      const p1 = sanitizeTextInput(document.getElementById('qm-p1')?.value, 32) || '1. Oyuncu';
+      const p2 = sanitizeTextInput(document.getElementById('qm-p2')?.value, 32) || '2. Oyuncu';
+      const curVal = srvSel.value || 'p1';
+      srvSel.innerHTML = `
+        <option value="p1" ${curVal === 'p1' ? 'selected' : ''}>${escapeHtml(p1)}</option>
+        <option value="p2" ${curVal === 'p2' ? 'selected' : ''}>${escapeHtml(p2)}</option>
+      `;
     };
 
     window.syncQuickDoublesSelects = function() {
@@ -8709,7 +8736,7 @@ service cloud.firestore {
     });
 
     window.sbToggleFullscreen = function() {
-      const el = document.getElementById('view-scoreboard');
+      const el = document.documentElement;
       if (!document.fullscreenElement) {
         if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
       } else {
