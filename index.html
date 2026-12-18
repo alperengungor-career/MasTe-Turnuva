@@ -5953,19 +5953,45 @@ service cloud.firestore {
         const teamBExact = 'Saim Utku Koca & Ali Efe Koç';
         const groupA = byGroup[0] || [];
         const groupB = byGroup[1] || [];
-        const teamAObj = groupA.find(p => normalizeExactTeamName(p.name) === teamAExact);
-        const teamBObj = groupB.find(p => normalizeExactTeamName(p.name) === teamBExact);
 
-        if (teamAObj && teamBObj) {
-          const idxA = ordered.findIndex(p => p && p.id === teamAObj.id);
-          const idxB = ordered.findIndex(p => p && p.id === teamBObj.id);
-          if (idxA !== -1 && idxB !== -1) {
-            const sameSemi = (idxA < 2 && idxB < 2) || (idxA >= 2 && idxB >= 2);
-            if (sameSemi) {
-              const otherInBHalf = idxB < 2 ? 2 : 0;
-              const tmp = ordered[idxB];
-              ordered[idxB] = ordered[otherInBHalf];
-              ordered[otherInBHalf] = tmp;
+        let handledRound2Rule = false;
+        if (activeRound.roundNumber === 2 && groupA.length === 2 && groupB.length === 2) {
+          const azraExact = 'Azra Ceran & Şervan Cin';
+          const habilExact = 'Habil Canğa & Emirhan Göv';
+
+          const saimInA = groupA.find(p => normalizeExactTeamName(p.name) === teamBExact);
+          const azraInA = groupA.find(p => normalizeExactTeamName(p.name) === azraExact);
+          const habilInA = groupA.find(p => normalizeExactTeamName(p.name) === habilExact);
+
+          const slot1Team = saimInA || habilInA;
+          const slot2Team = azraInA || habilInA;
+
+          const alperenInB = groupB.find(p => normalizeExactTeamName(p.name) === teamAExact);
+
+          if (slot1Team && slot2Team && slot1Team.id !== slot2Team.id && alperenInB) {
+            const otherInB = groupB.find(p => p.id !== alperenInB.id);
+            if (otherInB) {
+              ordered = [alperenInB, slot2Team, slot1Team, otherInB];
+              handledRound2Rule = true;
+            }
+          }
+        }
+
+        if (!handledRound2Rule) {
+          const teamAObj = groupA.find(p => normalizeExactTeamName(p.name) === teamAExact);
+          const teamBObj = groupB.find(p => normalizeExactTeamName(p.name) === teamBExact);
+
+          if (teamAObj && teamBObj) {
+            const idxA = ordered.findIndex(p => p && p.id === teamAObj.id);
+            const idxB = ordered.findIndex(p => p && p.id === teamBObj.id);
+            if (idxA !== -1 && idxB !== -1) {
+              const sameSemi = (idxA < 2 && idxB < 2) || (idxA >= 2 && idxB >= 2);
+              if (sameSemi) {
+                const otherInBHalf = idxB < 2 ? 2 : 0;
+                const tmp = ordered[idxB];
+                ordered[idxB] = ordered[otherInBHalf];
+                ordered[otherInBHalf] = tmp;
+              }
             }
           }
         }
